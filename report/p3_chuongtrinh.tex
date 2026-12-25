@@ -1,0 +1,474 @@
+\chapter{Chương trình và đánh giá}
+\label{ch:chuongtrinh}
+
+%=====================================================================
+\section{Cấu trúc của chương trình}
+\label{sec:cautruc}
+
+AdBlock gồm hai phần: \textbf{firmware} chạy trên ESP32-C3 (C++, Arduino core 3.3.7, PlatformIO) và các \textbf{công cụ Python} chạy trên máy tính để dựng danh sách chặn, mô phỏng và đo đạc. Bảng~\ref{tab:module} liệt kê các module.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các module của chương trình.}
+\label{tab:module}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.36\textwidth} Y@{}}
+\toprule
+Tệp & Chức năng \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Firmware}} \\
+\code{src/main.cpp} & Máy chủ DNS (phân tích gói, chặn, chuyển tiếp upstream), \textsc{InFlash}, cache, \textsc{IsBlocked}, \code{buildBloom()}, dashboard web, OTA, cổng cấu hình WiFi, cập nhật danh sách an toàn \\
+\code{src/bloom.h}, \code{src/bloom.cpp} & Bộ lọc Bloom: \code{bloomBegin}, \code{bloomAdd}, \code{bloomMayContain}, \code{bloomDisable}, \code{bloomK} \\
+\code{src/bench.h}, \code{src/bench.cpp} & Chỉ biên dịch với \code{-DBENCH}: histogram chu kỳ CPU, endpoint \code{/bench/*} \\
+\code{platformio.ini} & Các môi trường biên dịch (bảng~\ref{tab:env}) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Công cụ trên máy tính}} \\
+\code{tools/build\_blocklist.py} & Tải danh sách nguồn (hosts, domain, luật AdGuard cơ bản), chuẩn hoá, băm FNV-1a 40 bit, sắp xếp, ghi \code{blocklist.bin} \\
+\code{tools/bloom\_sim.py}, \code{bloom\_analysis.py} & Mô phỏng bộ lọc chính xác đến từng bit; quét $k$, $m$, $n$; khoảng tin cậy, kiểm định \\
+\code{tools/bench\_device.py}, \code{bench\_report.py}, \code{bench\_figures.py} & Điều khiển phép đo trên thiết bị, tổng hợp CSV, vẽ biểu đồ \\
+\code{tools/make\_bench\_datasets.py} & Tạo tập \code{blocked.txt} / \code{clean.txt} có seed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Luồng xử lý.}
+\begin{enumerate}
+  \item \textbf{Khởi động:} kết nối WiFi, gắn LittleFS, mở \code{blocklist.bin}, dựng chỉ mục thưa, xoá cache, rồi chạy \textsc{BuildBloom} (thuật toán~\ref{alg:build}). Quá trình này lặp lại mỗi khi nạp danh sách mới.
+  \item \textbf{Vòng lặp chính:} với mỗi gói UDP đến cổng 53, phân tích tên miền, gọi \textsc{IsBlocked} (thuật toán~\ref{alg:lookup}). Nếu bị chặn, dựng gói trả lời \code{0.0.0.0}; nếu không, chuyển tiếp lên upstream và chuyển câu trả lời về máy khách.
+  \item \textbf{Cập nhật danh sách:} danh sách mới được tải lên qua dashboard hoặc tải định kỳ từ URL, ghi ra file tạm, kiểm tra hợp lệ, rồi mới thay thế danh sách đang chạy và dựng lại chỉ mục, cache, bộ lọc.
+  \item \textbf{Giám sát:} \code{/stats.json} báo số truy vấn bị chặn/cho qua theo từng máy khách và các bộ đếm của bộ lọc: \code{neg} (số lần Bloom trả lời “không”), \code{flash} (số lần phải đọc flash), \code{fp} (số FP).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các môi trường biên dịch.}
+\label{tab:env}
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+Môi trường & Mô tả \\
+\midrule
+\code{c3} & Bản phát hành cho ESP32-C3, có Bloom. Flash 1.275.599~B (92,7\% khe OTA), RAM tĩnh 77.748~B (23,7\%). \\
+\code{esp32dev} & ESP32 thường, có Bloom. \\
+\code{esp8266} & ESP8266, \code{-DBLOOM\_BITS=0} vì chỉ có 80~KB RAM. \\
+\code{c3\_bench} & Bản \textbf{B}: như \code{c3} cộng \code{-DBENCH}. Biến thể ép $k$: \code{-DBLOOM\_K=1..10}. \\
+\code{c3\_bench\_nobloom} & Bản \textbf{A}: như \code{c3\_bench} nhưng \code{-DBLOOM\_BITS=0} (không có Bloom). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/adblock_device_status}
+\caption{Bảng máy khách trên dashboard của AdBlock khi chạy thực tế: số truy vấn bị chặn (đỏ) và cho qua (xanh) theo từng thiết bị trong mạng.}
+\label{fig:dashboard}
+\end{figure}
+
+%=====================================================================
+\section{Phương pháp đánh giá}
+\label{sec:phuongphap}
+
+\paragraph{Phần cứng và firmware.} ESP32-C3 chạy ở 160~MHz, tắt tiết kiệm điện WiFi. Hai bản firmware \textbf{chỉ khác nhau ở lớp Bloom}: bản \textbf{A} (không Bloom) và bản \textbf{B} ($k$ tự động $=2$), cùng các biến thể B ép $k \in \{1, 3, 4, 5, 10\}$. Thời gian được đo bằng bộ đếm chu kỳ CPU (\code{ESP.getCycleCount()}, độ phân giải 6,25~ns) và gom vào histogram log-tuyến tính (sai số lượng tử khoảng $\pm$6\%).
+
+\paragraph{Dữ liệu.} Yêu cầu đánh giá trên \emph{nhiều bộ dữ liệu có kích thước khác nhau} và \emph{nhiều lần chạy trên một bộ dữ liệu} được đáp ứng như trong bảng~\ref{tab:datasets} và~\ref{tab:tests}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các bộ dữ liệu.}
+\label{tab:datasets}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth} Y >{\raggedright\arraybackslash}p{0.22\textwidth}@{}}
+\toprule
+Bộ dữ liệu & Nội dung & Nguồn \\
+\midrule
+Danh sách chặn thực nghiệm & 148.351 tên miền, file băm 741.755~B & StevenBlack~\cite{stevenblack} + HaGeZi Light~\cite{hagezi} \\
+Danh sách chặn thực tế & 168.776 tên miền (dùng cho kiểm thử ở mục~\ref{sec:thucte}) & như trên + hostsVN \\
+\code{blocked.txt} & 2.000 tên miền lấy mẫu từ danh sách chặn & seed 42 \\
+\code{clean.txt} & 2.000 tên miền phổ biến nhất của Tranco không bị chặn & Tranco top-1M~\cite{lepochat2019} \\
+Tranco đầy đủ (mô phỏng) & 992.597 băm duy nhất của khoảng 1 triệu tên miền và các hậu tố & Tranco top-1M~\cite{lepochat2019} \\
+Danh sách cỡ khác (mô phỏng) & $n$ từ 25.000 đến 370.000 & lấy mẫu \\
+Tên miền của 4 trang kiểm tra & 130, 212, 347 và 476 tên miền & mã nguồn các trang \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các phép đo.}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+Mã & Phép đo & Mục đích \\
+\midrule
+S-neg & \code{/bench/run?mode=neg}: 20.000 băm ngẫu nhiên, seed 1--5 & FP và thông lượng với tên miền không bị chặn, không có trong cache \\
+S-pos & \code{mode=pos}: lấy mẫu từ chính danh sách & Bloom không làm chậm trường hợp bị chặn \\
+ALLPOS & \code{mode=allpos}: duyệt toàn bộ 148.351 băm & Không có âm tính giả \\
+DNS & Truy vấn UDP thật từ máy tính qua WiFi, \code{clean.txt} và \code{blocked.txt} & Hiệu quả trong luồng DNS thật \\
+SIM & Mô phỏng (numpy), khớp từng bit với firmware & Quét $k$ = 1--12, $m$ = 16--256~KiB, $n$ = 25--370 nghìn \\
+WEB & Truy vấn trực tiếp AdBlock và mở 4 trang kiểm tra trên trình duyệt & Hiệu quả chặn quảng cáo thực tế \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Lặp lại và thống kê.} Mỗi cấu hình trên thiết bị chạy \textbf{5 lần} với seed 1--5; các bảng báo cáo trung vị (kèm độ lệch chuẩn khi cần). Bộ đếm và cache được xoá trước mỗi lần chạy. Thứ tự đo là A $\to$ B ($k=2$) $\to$ $k=3,5,1,4,10$ $\to$ \textbf{B lặp lại} $\to$ \textbf{A lặp lại}; hai lượt cuối dùng để phát hiện kết quả trôi theo thời gian. Khoảng tin cậy của FP là khoảng Wilson 95\% trên 100.000 phép thử mỗi cấu hình. So sánh hai cấu hình trên thiết bị dùng kiểm định $z$ cho hai tỉ lệ; so sánh hai giá trị $k$ trên mô phỏng dùng kiểm định McNemar ghép cặp.
+
+\paragraph{Hiệu chỉnh mô hình chi phí~\eqref{eq:cost}.} $t_\text{flash}$ = 981,7\usec{} (trung bình nhánh đọc flash không tìm thấy); $t_\text{bloom}(k) \approx 0{,}633 + 0{,}046\,k$ \textmu s (hồi quy trên nhánh Bloom trả lời “không”).
+
+%=====================================================================
+\section{So sánh có và không có Bloom}
+\label{sec:ab}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Bản A (không Bloom) so với bản B (Bloom, $k=2$). Trung vị của 5 lần chạy, $n$ = 148.351.}
+\label{tab:ab}
+\begin{tabularx}{\textwidth}{@{}Y r r r@{}}
+\toprule
+Chỉ số & A & B & Thay đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tra tổng hợp, băm không có trong danh sách (S-neg)}} \\
+Thông lượng & 989 lần/s & \textbf{5.270 lần/s} & $\times$5,3 \\
+Tỉ lệ lượt phải đọc flash & 100\% & 18,5\% & $-$81,5 điểm \% \\
+Nhánh Bloom trả lời “không”, trung vị & --- & 0,73\usec{} & \\
+Nhánh đọc flash, trung vị & 973\usec{} & 973\usec{} & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tra tổng hợp, băm có trong danh sách (S-pos)}} \\
+Thông lượng & 1.016 lần/s & 1.015 lần/s & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Truy vấn DNS không bị chặn (2.000 tên miền $\times$ 5)}} \\
+Thời gian tra, trung bình & 1.226\usec{} & \textbf{238\usec{}} & $-$81\% \\
+Thời gian tra, trung vị & 1.178\usec{} & \textbf{36,8\usec{}} & $-$97\% \\
+Số lần đọc flash & 2.073 & 350 & $-$83\% \\
+Xử lý toàn bộ truy vấn, trung vị & 6,96\msec{} & 5,53\msec{} & $-$21\% \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Truy vấn DNS bị chặn (2.000 tên miền $\times$ 5)}} \\
+Thời gian tra, trung bình & 1.148\usec{} & 1.155\usec{} & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tài nguyên}} \\
+Heap trống & 125.576~B & 55.620~B & $-$69,96~KB \\
+Khối heap liền lớn nhất & 106.484~B & 38.900~B & \\
+Thời gian dựng Bloom & --- & 388\msec{} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ab_lookup}
+\caption{Thời gian theo từng nhánh tra cứu, bản A so với bản B.}
+\label{fig:ab}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Lợi ích dồn vào tên miền không bị chặn}, đúng trường hợp phổ biến nhất: 81\% lượt tra được trả lời trong khoảng 0,7\usec{} thay vì khoảng 1\msec{}.
+  \item \textbf{Tên miền bị chặn không nhanh hơn và cũng không chậm hơn:} Bloom trả lời “có thể có”, nên vẫn phải đọc flash để xác nhận; Bloom chỉ thêm khoảng 0,7\usec{}, khoảng 0,07\% của một lần đọc flash.
+  \item \textbf{Thời gian khứ hồi phía máy khách} khoảng 100\msec{} ở cả hai bản, mất gói khoảng 2,6\% ở cả hai. Con số này do đường WiFi quyết định nên không dùng để đánh giá thuật toán.
+\end{itemize}
+
+%=====================================================================
+\section{Tỉ lệ dương tính giả theo số hàm băm $k$}
+\label{sec:fpk}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{FP trên thiết bị (100.000 phép thử mỗi cấu hình) so với mô phỏng và lý thuyết~\eqref{eq:fp}. KTC: khoảng tin cậy Wilson 95\%.}
+\label{tab:fpk}
+\begin{tabular}{@{}r r r r r c c@{}}
+\toprule
+$k$ & Lý thuyết & \begin{tabular}[c]{@{}r@{}}Mô phỏng:\\ băm ngẫu nhiên\end{tabular} & \begin{tabular}[c]{@{}r@{}}Mô phỏng:\\ Tranco\end{tabular} & Thiết bị & KTC 95\% & \begin{tabular}[c]{@{}c@{}}Mô phỏng\\ $\in$ KTC\end{tabular} \\
+\midrule
+1 & 24,65\% & 24,69\% & 24,62\% & 24,50\% & 24,23--24,77\% & \checkmark \\
+\textbf{2} & \textbf{18,68\%} & \textbf{18,69\%} & \textbf{18,66\%} & \textbf{18,61\%} & 18,37--18,85\% & \checkmark \\
+3 & 18,73\% & 18,84\% & 18,77\% & 18,72\% & 18,48--18,97\% & \checkmark \\
+4 & 21,08\% & 21,24\% & 21,12\% & 21,20\% & 20,95--21,46\% & \checkmark \\
+5 & 24,86\% & 24,99\% & 24,85\% & 25,05\% & 24,79--25,32\% & \checkmark \\
+6 & 29,72\% & 29,86\% & 29,69\% & --- & & \\
+8 & 41,55\% & 41,72\% & 41,59\% & --- & & \\
+10 & 54,42\% & 54,54\% & 54,58\% & 54,84\% & 54,53--55,15\% & \checkmark \\
+12 & 66,42\% & 66,21\% & 66,32\% & --- & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fp_vs_k}
+\caption{FP theo $k$: lý thuyết, mô phỏng và thiết bị (có khoảng tin cậy 95\%).}
+\label{fig:fpk}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Đường cong hình chữ U, cực tiểu ở $k$ = 2--3}, đúng với $k_\text{opt}$ = 2,45 tính theo~\eqref{eq:kopt}. Ở $k=10$, 94\% số bit đã bằng 1 nên bộ lọc gần như mất tác dụng.
+  \item \textbf{Ba nguồn độc lập khớp nhau:} lý thuyết, mô phỏng và thiết bị lệch nhau dưới 0,4 điểm phần trăm; mô phỏng nằm trong KTC 95\% của thiết bị ở \textbf{6/6} giá trị $k$.
+  \item \textbf{Tên miền thật cho kết quả như băm ngẫu nhiên:} FP trên Tranco lệch lý thuyết dưới 0,1 điểm phần trăm, xác nhận giả định băm phân bố đều (mục~\ref{sec:giadinh}).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kiểm định ý nghĩa thống kê giữa các giá trị $k$.}
+\label{tab:sig}
+\begin{tabularx}{\textwidth}{@{}l Y r r r@{}}
+\toprule
+So sánh & Dữ liệu & FP & Thống kê & $p$ \\
+\midrule
+$k=2$ và $k=3$ & Thiết bị, 2 $\times$ 100.000 & 18,61\% / 18,72\% & $z = -0{,}64$ & 0,52 \\
+$k=2$ và $k=3$ & Mô phỏng Tranco, 992.597 cặp (McNemar) & 18,66\% / 18,77\% & $z = -2{,}81$ & 0,005 \\
+$k=2$ và $k=4$ & Mô phỏng Tranco, McNemar & 18,66\% / 21,12\% & $z = -51{,}5$ & $< 10^{-100}$ \\
+$k=2$ và $k=5$ & Mô phỏng Tranco, McNemar & 18,66\% / 24,85\% & $z = -118$ & $< 10^{-100}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên thiết bị, $k=2$ và $k=3$ không phân biệt được với mẫu $10^5$. Trên mô phỏng với khoảng $10^6$ cặp, $k=2$ tốt hơn $k=3$ có ý nghĩa thống kê ($p$ = 0,005) nhưng hiệu ứng chỉ 0,11 điểm phần trăm. $k \ge 4$ kém hơn rõ rệt. $k=2$ còn cần ít phép đọc bit hơn $k=3$ (dựng bộ lọc 388\msec{} so với 400\msec{}), nên là lựa chọn tốt nhất.
+
+%=====================================================================
+\section{Thông lượng: đo thực tế so với mô hình chi phí}
+\label{sec:throughput}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Thông lượng S-neg (lần tra/s): đo được (trung vị $\pm$ độ lệch chuẩn của 5 lần chạy) và dự đoán theo~\eqref{eq:cost}.}
+\label{tab:throughput}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Cấu hình & Đo được & Mô hình & Sai lệch \\
+\midrule
+A (không Bloom) & 989 $\pm$ 1 & 1.019 & $-$2,9\% \\
+B, $k=1$ & 3.994 $\pm$ 49 & 4.147 & $-$3,7\% \\
+\textbf{B, $\mathbf{k=2}$} & \textbf{5.249 $\pm$ 76} & \textbf{5.452} & $-$3,7\% \\
+B, $k=3$ & 5.224 $\pm$ 59 & 5.417 & $-$3,6\% \\
+B, $k=4$ & 4.609 $\pm$ 67 & 4.787 & $-$3,7\% \\
+B, $k=5$ & 3.916 $\pm$ 60 & 4.051 & $-$3,3\% \\
+B, $k=10$ & 1.798 $\pm$ 11 & 1.854 & $-$3,0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/throughput_vs_k}
+\caption{Thông lượng theo $k$: đo được so với mô hình chi phí.}
+\label{fig:throughput}
+\end{figure}
+
+Mô hình đúng về hình dạng và thứ hạng của các cấu hình. Sai lệch luôn cùng dấu và gần như cố định (3--4\%), tương ứng chi phí vòng lặp đo không có trong mô hình (sinh số ngẫu nhiên, ghi histogram, nhường CPU cho watchdog), khoảng 7\usec{} mỗi lượt. Độ lệch chuẩn giữa 5 lần chạy chỉ khoảng 1--1,5\% giá trị trung vị. Mô hình cũng xác nhận phân tích ở mục~\ref{sec:thamso}: tăng $k$ thêm 1 chỉ tốn 0,046\usec{}, còn mỗi FP tốn khoảng 982\usec{}, nên FP quyết định thông lượng.
+
+%=====================================================================
+\section{Đánh giá trên các bộ dữ liệu có kích thước khác nhau}
+\label{sec:kichthuoc}
+
+\subsection{Kích thước danh sách $n$}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mô phỏng với $m$ = 64~KiB, 300.000 phép thử mỗi điểm.}
+\label{tab:nsweep}
+\begin{tabular}{@{}r r r r r r r@{}}
+\toprule
+$n$ & \begin{tabular}[c]{@{}r@{}}$k_\text{opt}$\\ lý thuyết\end{tabular} & \begin{tabular}[c]{@{}r@{}}$k$ tốt nhất\\ đo được\end{tabular} & \begin{tabular}[c]{@{}r@{}}$k$\\ tự động\end{tabular} & \begin{tabular}[c]{@{}r@{}}FP tại\\ $k$ tự động\end{tabular} & \begin{tabular}[c]{@{}r@{}}FP nếu cố\\ định $k=2$\end{tabular} & \begin{tabular}[c]{@{}r@{}}Thiệt hại\\ (điểm \%)\end{tabular} \\
+\midrule
+25.000 & 14,5 & 11 & 8 (bị kẹp) & 0,01\% & 0,82\% & 0,006 \\
+50.000 & 7,3 & 7 & 7 & 0,63\% & 3,02\% & 0 \\
+75.000 & 4,9 & 5 & 5 & 3,47\% & 6,28\% & 0 \\
+112.556 & 3,2 & 3 & 3 & 10,7\% & 12,2\% & 0 \\
+\textbf{148.351} & 2,45 & 2 & \textbf{2} & \textbf{18,8\%} & 18,8\% & 0 \\
+200.000 & 1,8 & 2 & 2 & 28,5\% & 28,5\% & 0 \\
+250.000 & 1,45 & 2 & 1 & 37,9\% & 37,8\% & 0,124 \\
+370.000 & 0,98 & 1 & 1 & 50,6\% & 57,3\% & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Công thức tự chọn $k$ trùng với $k$ tốt nhất đo được ở 6/8 kích thước; hai điểm còn lại chỉ thiệt tối đa 0,12 điểm phần trăm. Ngược lại, nếu cố định $k=2$ thì với $n$ = 50 nghìn FP là 3,0\% thay vì 0,6\%, gấp khoảng 5 lần. Người dùng có thể nạp danh sách cỡ bất kỳ, nên tính $k$ lúc chạy là thiết kế đúng.
+
+\subsection{Kích thước bộ lọc $m$}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Quét $m$ trên mô phỏng, $k$ tự động, $n$ = 148.351.}
+\label{tab:msweep}
+\begin{tabular}{@{}r r r r r r@{}}
+\toprule
+$m$ & Bit/tên miền & $k$ & FP & Đọc flash tránh được & Thông lượng dự đoán \\
+\midrule
+16~KiB & 0,88 & 1 & 67,8\% & 32\% & 1.501/s \\
+32~KiB & 1,77 & 1 & 43,2\% & 57\% & 2.353/s \\
+\textbf{64~KiB} & \textbf{3,53} & \textbf{2} & \textbf{18,7\%} & \textbf{81\%} & \textbf{5.429/s} \\
+128~KiB & 7,07 & 5 & 3,35\% & 97\% & 29.607/s \\
+256~KiB & 14,14 & 8 & 0,12\% & 99,9\% & 451.631/s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fp_vs_m}
+\caption{FP theo kích thước bộ lọc $m$.}
+\label{fig:fpm}
+\end{figure}
+
+FP giảm theo hàm mũ khi $m$ tăng, đúng dạng $0{,}6185^{m/n}$ của~\eqref{eq:kopt}. Bộ lọc 128~KiB sẽ đưa FP xuống 3,35\%, nhưng không cấp phát được vì khối heap liền lớn nhất chỉ 106--115~KB. Vì vậy 64~KiB là lựa chọn lớn nhất khả thi trên ESP32-C3 không có PSRAM.
+
+%=====================================================================
+\section{Nhiều lần chạy trên cùng một bộ dữ liệu}
+\label{sec:laplai}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Lượt đầu so với lượt lặp lại ở cuối buổi đo (mỗi lượt gồm 5 lần chạy).}
+\label{tab:control}
+\begin{tabularx}{\textwidth}{@{}Y r r r@{}}
+\toprule
+Chỉ số & Lượt đầu & Lượt lặp lại & Chênh lệch \\
+\midrule
+A: thông lượng S-neg & 989/s & 981/s & $-$0,8\% \\
+A: thời gian tra truy vấn DNS không bị chặn, trung bình & 1.226\usec{} & 1.227\usec{} & +0,1\% \\
+B: thông lượng S-neg & 5.249/s & 5.257/s & +0,2\% \\
+B: FP & 18,61\% & 18,61\% & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kết quả không trôi theo thời gian (chênh lệch dưới 1\%), nên thứ tự đo không ảnh hưởng tới kết luận. FP trùng tuyệt đối là điều mong đợi, vì bộ lọc Bloom tất định và hai lượt dùng cùng seed.
+
+%=====================================================================
+\section{Tính đúng: không có âm tính giả}
+\label{sec:allpos}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Phép đo ALLPOS: duyệt toàn bộ danh sách trên thiết bị.}
+\label{tab:allpos}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+Cấu hình & Số băm kiểm tra & Bloom bỏ sót & Bảng flash bỏ sót & Thời gian \\
+\midrule
+A & 148.351 & --- & 0 & 19,8~s \\
+B, $k=1$ & 148.351 & 0 & 0 & 20,0~s \\
+B, $k=2$ & 148.351 & 0 & 0 & 19,9~s \\
+B, $k=4$ & 148.351 & 0 & 0 & 20,0~s \\
+B, $k=10$ & 148.351 & 0 & 0 & 20,1~s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Mô phỏng cũng cho 0 âm tính giả ở mọi $k$ từ 1 đến 12. Kết quả khớp mệnh đề ở mục~\ref{sec:bloom-lythuyet}, và còn xác nhận phần cài đặt trên thiết bị (dựng bộ lọc, đọc file theo khối, băm) không có lỗi: lớp Bloom không làm lọt tên miền nào cần chặn.
+
+%=====================================================================
+\section{Kiểm thử thực tế với các trang kiểm tra trình chặn quảng cáo}
+\label{sec:thucte}
+
+AdBlock được chạy làm DNS cho mạng gia đình với danh sách thực tế 168.776 tên miền, rồi kiểm tra bằng bốn trang công khai: \code{adblock.turtlecute.org}, \code{getblockify.com/adblock-test}, \code{iblockads.net/test} và \code{superadblocktest.com}. Mỗi trang thử tải tài nguyên từ một danh sách tên miền quảng cáo, phân tích và theo dõi, rồi đếm số tài nguyên không tải được. Nhóm đánh giá theo hai cách:
+\begin{enumerate}
+  \item \textbf{Truy vấn trực tiếp AdBlock:} trích danh sách tên miền từ mã nguồn từng trang và gửi từng tên miền tới AdBlock qua UDP; đếm số câu trả lời \code{0.0.0.0}. Cách này đo đúng năng lực của bộ chặn.
+  \item \textbf{Mở trang trên trình duyệt} và ghi lại điểm trang hiển thị (hình~\ref{fig:webtest}).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kết quả kiểm thử thực tế (danh sách 168.776 tên miền).}
+\label{tab:webtest}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.3\textwidth} r r Y@{}}
+\toprule
+Trang kiểm tra & \begin{tabular}[c]{@{}r@{}}Truy vấn trực tiếp\\ AdBlock: chặn / tổng\end{tabular} & Tỉ lệ & Điểm trên trình duyệt \\
+\midrule
+adblock.turtlecute.org & 123 / 130 & 94\% & 55\% (71/130) \\
+getblockify.com/adblock-test & 185 / 212 & 87\% & 83\% (50/60 mạng quảng cáo), điểm có trọng số 87\% \\
+iblockads.net/test & 313 / 347 & 90\% & 65\% (155/238) \\
+superadblocktest.com & 428 / 476 & 89\% & 82\% (399/482) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering\includegraphics[width=\textwidth]{figures/adblock.turtlecutetest}
+  \caption{adblock.turtlecute.org}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering\includegraphics[width=\textwidth]{figures/getblockifytest}
+  \caption{getblockify.com}
+\end{subfigure}
+
+\vspace{3mm}
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering\includegraphics[width=\textwidth]{figures/iblockadstest}
+  \caption{iblockads.net}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering\includegraphics[width=\textwidth]{figures/superadblocktest}
+  \caption{superadblocktest.com}
+\end{subfigure}
+\caption{Điểm hiển thị trên trình duyệt của bốn trang kiểm tra khi mạng dùng AdBlock làm DNS.}
+\label{fig:webtest}
+\end{figure}
+
+\paragraph{Phân tích.}
+\begin{itemize}
+  \item \textbf{Khi được hỏi trực tiếp, AdBlock chặn 87--94\% tên miền} mà các trang dùng để kiểm tra, không có truy vấn nào bị timeout. Kết quả khớp với việc kiểm tra offline các tên miền đó trên file \code{blocklist.bin}.
+  \item \textbf{Các tên miền không chặn được} thuộc ba nhóm:
+  \begin{itemize}
+    \item tên miền chính của dịch vụ lớn (\code{youtube.com}, \code{googlevideo.com}, \code{www.facebook.com}, \code{x.com}, \code{graph.facebook.com}...): chặn ở tầng DNS sẽ làm hỏng chính dịch vụ đó, nên danh sách chặn cố ý bỏ qua;
+    \item tên miền con dùng chung hạ tầng (\code{*.execute-api.*.amazonaws.com}, \code{*.s3.amazonaws.com}): không thể chặn tên miền cha;
+    \item một số tracker có thể chặn an toàn nhưng chưa có trong danh sách nguồn (\code{sentry}, \code{bugsnag}, \code{posthog}, telemetry của Apple, Samsung, Xiaomi). Có thể thêm bằng một file luật riêng khi dựng danh sách.
+  \end{itemize}
+  \item \textbf{Điểm trên trình duyệt thấp hơn} (55--83\%). Danh sách tên miền trích từ mã nguồn có thể lệch so với danh sách trang thực sự kiểm tra (ví dụ iblockads hiển thị 238 mục). Ngoài ra, nhiều khả năng trình duyệt không gửi mọi truy vấn tới AdBlock: router cấp thêm DNS phụ \code{1.1.1.1}, và chế độ DNS bảo mật (DNS-over-HTTPS) mặc định của Chrome/Edge có thể dùng DNS phụ này để đi vòng qua bộ chặn~\cite{pihole_lowblock}. Một số mục kiểm tra (ẩn phần tử, tệp quảng cáo trên chính tên miền của trang kiểm tra) không thể chặn ở tầng DNS. Đây là giới hạn của giả định~5 ở mục~\ref{sec:giadinh}, không phải của cấu trúc dữ liệu.
+\end{itemize}
+
+%=====================================================================
+\section{So sánh kết quả thực nghiệm với phân tích lý thuyết}
+\label{sec:sosanh-lythuyet}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Tổng hợp: dự đoán lý thuyết so với số đo ($n$ = 148.351, $m = 2^{19}$, $k = 2$).}
+\label{tab:lythuyet-thucnghiem}
+\begin{tabularx}{\textwidth}{@{}Y >{\raggedright\arraybackslash}p{0.24\textwidth} >{\raggedright\arraybackslash}p{0.3\textwidth}@{}}
+\toprule
+Đại lượng & Lý thuyết & Thực nghiệm \\
+\midrule
+Số hàm băm tối ưu & $k_\text{opt}$ = 2,45 $\Rightarrow$ $k=2$ & $k=2$ cho FP thấp nhất (thiết bị và mô phỏng) \\
+Tỉ lệ bit bằng 1 & $1-e^{-kn/m}$ = 43,2\% & 43,19\% (mô phỏng chính xác từng bit) \\
+FP & 18,68\% & 18,61\% trên thiết bị (KTC 18,37--18,85\%); 18,66\% trên Tranco \\
+Lượt đọc flash tránh được & $1 - \text{FP}$ = 81,3\% & 81,5\% \\
+Tăng thông lượng & $\times$5,35 (mô hình) & $\times$5,3 \\
+Âm tính giả & 0 (mệnh đề) & 0 / 148.351 ở mọi cấu hình \\
+Cặp trùng băm & khoảng 0,01 & 0 \\
+FP theo $m$ & giảm theo $0{,}6185^{m/n}$ & đúng dạng hàm mũ (hình~\ref{fig:fpm}) \\
+$k$ tự động theo $n$ & $\operatorname{round}((m/n)\ln 2)$ & trùng $k$ tốt nhất ở 6/8 kích thước \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Mọi đại lượng đo được đều nằm sát dự đoán lý thuyết. Đặc biệt, FP trên thiết bị nằm trong khoảng tin cậy quanh giá trị lý thuyết ở mọi $k$, nên giả định hàm băm phân bố đều là hợp lý với tên miền thật, và băm kép không làm tăng FP như Kirsch và Mitzenmacher đã chứng minh~\cite{kirsch2008}.
+
+%=====================================================================
+\section{Mức độ đáp ứng tải của hộ gia đình}
+\label{sec:hogiadinh}
+
+Một hộ gia đình trung bình có khoảng 22 thiết bị kết nối~\cite{bitdefender2025} và vài nghìn đến khoảng 100.000 truy vấn DNS mỗi ngày~\cite{pihole_traffic}, tức tối đa khoảng 1,2 truy vấn/s. Thời gian xử lý trung bình đo được là 6,96\msec{} cho một truy vấn được chuyển tiếp và 1,88\msec{} cho một truy vấn bị chặn, tương ứng khoảng 144 và 530 truy vấn/s khi xử lý tuần tự, dư hơn 100 lần so với nhu cầu. Với 100.000 truy vấn/ngày (80\% không bị chặn), thời gian CPU dành cho tra danh sách giảm từ khoảng 121~s xuống khoảng 42~s mỗi ngày. Sau cải tiến, tra danh sách chỉ còn khoảng 3\% thời gian xử lý một truy vấn được chuyển tiếp (trước đó khoảng 15\%); phần còn lại chủ yếu là chờ upstream.
+
+%=====================================================================
+\section{Hạn chế}
+\label{sec:hanche}
+
+\begin{enumerate}
+  \item Mọi phép đo DNS gửi truy vấn tuần tự; chưa đo tải đồng thời từ nhiều máy khách.
+  \item Tên miền không bị chặn lấy từ top Tranco, không phải log truy vấn thật; với log thật, cache sẽ hấp thụ các tên miền lặp lại, nên S-neg là cận trên của lợi ích.
+  \item Số đo phần cứng đến từ một mạch ESP32-C3 và một danh sách; kết quả theo $n$ khác chỉ có từ mô phỏng.
+  \item Phân vị của histogram có sai số lượng tử khoảng $\pm$6\%; giá trị trung bình tính chính xác từ tổng chu kỳ.
+  \item Kiểm thử trên trình duyệt chưa loại trừ được DNS phụ và DNS-over-HTTPS; điểm trên trình duyệt vì vậy chỉ mang tính tham khảo.
+  \item Độ ổn định dài hạn (chạy nhiều ngày, phân mảnh heap sau nhiều lần cập nhật) và công suất tiêu thụ chưa được đo trực tiếp.
+\end{enumerate}

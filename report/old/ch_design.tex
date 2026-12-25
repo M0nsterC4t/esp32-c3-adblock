@@ -1,0 +1,33 @@
+\chapter{Thiết kế}
+\label{ch:design}
+
+\section{Thứ tự các lớp tra cứu}
+
+Mỗi tên miền (và mỗi hậu tố của nó) đi qua các lớp sau theo thứ tự:
+
+\begin{center}
+truy vấn $\rightarrow$ danh sách tùy chỉnh $\rightarrow$ cache (256 mục) $\rightarrow$ \textbf{Bloom (RAM)} $\rightarrow$ bảng băm trên flash
+\end{center}
+
+Nếu Bloom trả lời "không có", tên miền được cho qua ngay mà không đọc flash. Bloom chỉ được hỏi khi cache không có câu trả lời. Kết quả âm của Bloom (\code{bloom\_neg}) không ghi vào cache vì đã đủ rẻ. Bộ lọc được dựng một lần khi khởi động và mỗi khi danh sách thay đổi. Quá trình dựng đọc tuần tự toàn bộ file băm, mất 388\msec{} với $k=2$.
+
+\section{Hàm băm}
+
+Đầu vào là băm FNV-1a 40 bit sẵn có của tên miền. Một bước trộn splitmix64 sinh ra hai giá trị 32 bit $a$ và $b$; $b$ được ép thành số lẻ. Bit thứ $i$ là
+\begin{equation}
+  \text{bit}_i = (a + i \cdot b) \bmod m, \qquad i = 0, \dots, k-1 .
+\end{equation}
+Đây là kỹ thuật double hashing của Kirsch và Mitzenmacher~\cite{kirsch2008}. Hai tác giả chứng minh rằng sinh $k$ vị trí từ hai giá trị băm như vậy không làm tăng FP tiệm cận so với dùng $k$ hàm băm độc lập. Vì $m$ là lũy thừa của 2 và $b$ lẻ, $k$ vị trí luôn khác nhau khi $k \le m$. Phép mod được thay bằng phép AND.
+
+\section{Chọn tham số}
+\label{sec:params}
+
+Với $n$ phần tử, $m$ bit và $k$ hàm băm, tỉ lệ dương tính giả lý thuyết và số hàm băm tối ưu là~\cite{bloom1970,broder2004}
+\begin{equation}
+  \label{eq:fp}
+  \text{FP}(k) = \left(1 - e^{-kn/m}\right)^k , \qquad k_\text{opt} = \frac{m}{n}\ln 2 .
+\end{equation}
+
+Firmware tính $k = \operatorname{round}(k_\text{opt})$ rồi kẹp vào khoảng $[1, 8]$. Có thể ép $k$ cố định khi biên dịch bằng \code{-DBLOOM\_K=<k>}. Cách này chỉ dùng cho thực nghiệm.
+
+Với danh sách thử nghiệm ($n = 148.351$, $m = 2^{19}$ bit $= 64$~KiB), ta có $m/n$ = 3,53 bit/tên miền và $k_\text{opt}$ = 2,45, nên firmware chọn $\mathbf{k = 2}$.

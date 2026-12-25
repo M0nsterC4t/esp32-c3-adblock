@@ -1,0 +1,81 @@
+\chapter{Phương pháp thực nghiệm}
+\label{ch:method}
+
+\section{Phần cứng và firmware}
+
+\begin{itemize}
+  \item \textbf{Phần cứng:} ESP32-C3 chạy ở 160~MHz, firmware Arduino/PlatformIO. Thiết bị kết nối WiFi; \code{WiFi.setSleep(false)} để tắt chế độ tiết kiệm điện.
+  \item \textbf{Hai biến thể firmware, chỉ khác nhau ở lớp Bloom} (cùng commit gốc \code{e3bd0be}):
+  \begin{itemize}
+    \item \textbf{A (không Bloom):} \code{c3\_bench\_nobloom}, biên dịch với \code{-DBLOOM\_BITS=0}.
+    \item \textbf{B (có Bloom):} \code{c3\_bench}, $k$ tự động ($=2$). Các biến thể B\_k1, B\_k3, B\_k4, B\_k5 và B\_k10 ép $k$ bằng \code{-DBLOOM\_K}.
+  \end{itemize}
+  \item \textbf{Đo thời gian:} bộ đếm chu kỳ CPU (\code{ESP.getCycleCount()}), độ phân giải 6,25~ns. Kết quả gom vào histogram log-tuyến tính: 8 ô con cho mỗi bậc lũy thừa 2, sai số lượng tử khoảng $\pm$6\%. Chế độ đo (\code{-DBENCH}) chỉ thêm vài lệnh đọc bộ đếm vào đường tra cứu.
+\end{itemize}
+
+\section{Dữ liệu}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các tập dữ liệu dùng trong thực nghiệm.}
+\label{tab:datasets}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.25\textwidth} Y >{\raggedright\arraybackslash}p{0.25\textwidth}@{}}
+\toprule
+Tập dữ liệu & Nội dung & Nguồn \\
+\midrule
+Danh sách chặn & 148.351 tên miền, file băm 741.755~B & StevenBlack hosts~\cite{stevenblack} + HaGeZi light~\cite{hagezi} \\
+\code{blocked.txt} & 2.000 tên miền lấy mẫu từ danh sách chặn & seed 42 \\
+\code{clean.txt} & 2.000 tên miền phổ biến nhất của Tranco không nằm trong danh sách & Tranco top-1M~\cite{lepochat2019} \\
+Tranco đầy đủ (chỉ dùng cho mô phỏng) & 992.597 băm duy nhất sinh từ khoảng 1 triệu tên miền và các hậu tố của chúng & Tranco top-1M~\cite{lepochat2019} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Các phép đo}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các phép đo.}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+Mã & Phép đo & Mục đích \\
+\midrule
+S-neg & \code{/bench/run?mode=neg}, $n$ = 20.000, seed 1--5: băm ngẫu nhiên (xorshift64), gần như chắc chắn không có trong danh sách & FP và thông lượng của trường hợp xấu nhất (tên miền sạch, cache không có) \\
+S-pos & \code{mode=pos}: lấy mẫu từ chính danh sách & Kiểm tra Bloom không làm chậm trường hợp bị chặn \\
+ALLPOS & \code{mode=allpos}: duyệt toàn bộ 148.351 băm & Chứng minh không có âm tính giả (FN = 0) \\
+DNS & Gửi tuần tự truy vấn UDP thật từ máy tính qua WiFi với \code{clean.txt} và \code{blocked.txt} & Hiệu quả đầu-cuối trong luồng xử lý DNS thật \\
+SIM & \code{tools/bloom\_analysis.py}: bản numpy của firmware, kiểm tra trùng khớp từng bit với \code{bloom\_sim} khi khởi động & Quét $k$ từ 1 đến 12, $m$ từ 4 đến 256~KiB, $n$ từ 25 nghìn đến 370 nghìn; FP trên Tranco \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Mỗi cấu hình trên thiết bị chạy \textbf{5 lần lặp} với seed cố định từ 1 đến 5. Các bảng báo cáo trung vị của 5 lần chạy. Bộ đếm và cache được xoá (\code{/bench/reset}) trước mỗi lần chạy.
+
+Thứ tự đo là A $\rightarrow$ B ($k=2$) $\rightarrow$ $k=3$ $\rightarrow$ $k=5$ $\rightarrow$ $k=1$ $\rightarrow$ $k=4$ $\rightarrow$ $k=10$ $\rightarrow$ \textbf{B lặp lại} $\rightarrow$ \textbf{A lặp lại}. Hai lượt lặp lại ở cuối là lượt đối chứng, dùng để phát hiện kết quả trôi theo thời gian (nhiệt độ, phân mảnh heap, mạng).
+
+\section{Thống kê}
+
+\begin{itemize}
+  \item \textbf{Khoảng tin cậy của FP:} dùng khoảng Wilson 95\%, gộp 5 lần chạy thành 100.000 phép thử cho mỗi cấu hình.
+  \item \textbf{So sánh hai cấu hình trên thiết bị:} kiểm định $z$ cho hai tỉ lệ. Các phép thử độc lập vì mỗi cấu hình là một bộ lọc riêng.
+  \item \textbf{So sánh hai giá trị $k$ trên mô phỏng:} kiểm định McNemar ghép cặp, vì cả hai bộ lọc được hỏi cùng một tập tên miền.
+  \item \textbf{FP trên Tranco} tính theo \textbf{băm duy nhất}. Một số hậu tố như \code{co.uk} hay \code{com.br} xuất hiện hàng nghìn lần, nên tính theo từng lượt tra sẽ có các phép thử không độc lập. Tỉ lệ tính theo lượt tra được báo cáo riêng như một tham khảo.
+\end{itemize}
+
+\section{Mô hình chi phí}
+\label{sec:costmodel}
+
+Thời gian tra một tên miền sạch được mô hình hoá là
+\begin{equation}
+  \label{eq:cost}
+  T(k) = t_\text{bloom}(k) + \text{FP}(k)\cdot t_\text{flash} .
+\end{equation}
+Các hằng số được hiệu chỉnh trên thiết bị:
+\begin{itemize}
+  \item $t_\text{flash}$ = 981,7\usec{}: trung bình nhánh \code{flash\_miss}.
+  \item $t_\text{bloom}(k) \approx 0{,}633 + 0{,}046\,k$ \textmu s: hồi quy trên nhánh \code{bloom\_neg}.
+\end{itemize}
+Thông lượng dự đoán là $1/T(k)$.

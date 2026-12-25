@@ -1,0 +1,141 @@
+\chapter{Bối cảnh}
+\label{ch:background}
+
+\section{Cấu hình phần cứng ESP32-C3}
+\label{sec:hw}
+
+Bảng~\ref{tab:hw} tóm tắt cấu hình phần cứng theo datasheet~\cite{espressif_c3} và tài nguyên đo được khi chạy firmware.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cấu hình phần cứng ESP32-C3 và tài nguyên đo được.}
+\label{tab:hw}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+Thành phần & Thông số & Ghi chú cho bài toán chặn quảng cáo \\
+\midrule
+CPU & 1 nhân RISC-V 32 bit, tối đa 160~MHz~\cite{espressif_c3} & Đơn nhân: WiFi stack, máy chủ web và DNS dùng chung một CPU. Firmware chạy ở 160~MHz (ghi lại trong mọi lần đo). \\
+SRAM & 400~KB (16~KB dành cho cache), cộng 8~KB SRAM trong RTC; không có PSRAM~\cite{espressif_c3} & Đo được: khoảng 125~KB heap trống khi chạy, khối liền lớn nhất 106--115~KB. \\
+ROM & 384~KB~\cite{espressif_c3} & Chứa bootloader và thư viện hệ thống. \\
+Flash & 4~MB trên các mạch phổ biến & 2 khe firmware OTA $\times$ 1,31~MB và LittleFS 1,31~MB cho danh sách chặn (khoảng 250 nghìn tên miền với băm 5 byte). \\
+Kết nối & WiFi 802.11 b/g/n 2,4~GHz, Bluetooth LE 5~\cite{espressif_c3}; không có Ethernet & Mọi truy vấn DNS đi qua WiFi. \\
+Nguồn & USB-C 5~V & Dòng thu WiFi khoảng 84~mA~\cite{deneyap_power}, tức khoảng 0,3--0,45~W khi WiFi luôn bật (ước tính, chưa đo). Cấp nguồn được từ cổng USB của router. \\
+Giá mạch & khoảng 2--5~USD & README của project ghi khoảng 2~USD cho mạch C3 SuperMini; Tom's Hardware ghi khoảng 5~USD cho thiết bị hoàn chỉnh~\cite{toms_c3adblock}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Ghi chú về công suất.} Datasheet~\cite{espressif_c3} (mục 5.6) có bảng dòng tiêu thụ chính thức theo từng chế độ RF, nhưng tác giả chưa đối chiếu trực tiếp với bản PDF. Con số 84~mA lấy từ một bản sao của bảng đó do bên thứ ba đăng lại~\cite{deneyap_power}. Công suất ước tính bằng dòng nhân điện áp (3,3~V ở chip, 5~V ở cổng USB).
+
+\paragraph{Ràng buộc chính là RAM, không phải tốc độ CPU hay dung lượng flash.}
+\begin{itemize}
+  \item Danh sách 148 nghìn tên miền dạng chuỗi cần khoảng 2,5~MB, gấp khoảng 20 lần heap trống. Vì vậy project lưu băm 40 bit trên flash.
+  \item Hệ quả là mỗi lần tra phải đọc flash, tốn khoảng 1\msec{}.
+  \item Bộ lọc Bloom~\cite{bloom1970} trong báo cáo này dùng một phần RAM còn trống để tránh phần lớn các lượt đọc flash đó. Đây là một ứng dụng điển hình của Bloom filter: dùng một cấu trúc nhỏ trong bộ nhớ nhanh để tránh truy cập tốn kém vào bộ nhớ chậm~\cite{bloom1970,broder2004}.
+\end{itemize}
+
+\section{So sánh với các giải pháp chặn quảng cáo khác}
+\label{sec:compare}
+
+Bảng~\ref{tab:compare-cost} và~\ref{tab:compare-feat} so sánh các giải pháp chặn quảng cáo phổ biến cho mạng gia đình. Giá và công suất lấy từ nguồn trích dẫn, đã làm tròn, và có thể đã thay đổi.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{So sánh phần cứng, chi phí và công suất.}
+\label{tab:compare-cost}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth} Y Y Y@{}}
+\toprule
+Giải pháp & Phần cứng & Chi phí & Công suất \\
+\midrule
+\textbf{ESP32-C3 adblock (project này)} & ESP32-C3, không PSRAM & 2--5~USD~\cite{toms_c3adblock} & 0,3--0,45~W (ước tính~\cite{deneyap_power}) \\
+ESP32\_AdBlocker~\cite{s60sc} & ESP32-S3 có 8~MB PSRAM, hoặc ESP32 có 4~MB PSRAM & khoảng 8~USD (theo README của project này) & tương đương ESP32 \\
+Pi-hole / AdGuard Home trên Raspberry Pi Zero 2~W & 4 nhân Cortex-A53, 512~MB RAM, thẻ SD & 15~USD cho mạch~\cite{toms_zero2w}, cộng thẻ SD và nguồn; không tăng giá trong 2026~\cite{rpi_price2026} & khoảng 0,6~W khi rảnh, 2,3--2,5~W khi tải đầy~\cite{cnx_zero2w,geerling_zero2w} \\
+Pi-hole / AdGuard Home trên Raspberry Pi 4/5 & 1--16~GB RAM & từ khoảng 35--60~USD (giá ban đầu); tăng nhiều đợt trong 2026 do thiếu RAM~\cite{rpi_price2026} & Pi 4: khoảng 2,6~W khi rảnh, 6,2~W khi tải nặng~\cite{rpi_lowpower} \\
+AdGuard Home trên router OpenWrt & Router tương thích & Tận dụng router sẵn có & Không phát sinh thêm \\
+DNS đám mây (ví dụ NextDNS) & Không cần & Miễn phí 300.000 truy vấn/tháng; vượt hạn mức thì ngừng lọc tới tháng sau~\cite{nextdns_300k} & 0 \\
+Tiện ích trình duyệt (ví dụ uBlock Origin) & Không cần & Miễn phí & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{So sánh phạm vi chặn, dung lượng danh sách và tính năng.}
+\label{tab:compare-feat}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.22\textwidth} >{\raggedright\arraybackslash}p{0.15\textwidth} Y Y@{}}
+\toprule
+Giải pháp & Phạm vi chặn & Dung lượng danh sách & Tính năng nổi bật \\
+\midrule
+\textbf{ESP32-C3 adblock} & Mọi thiết bị trỏ DNS vào nó & Khoảng 250 nghìn tên miền với phân vùng hiện tại; báo chí ghi nhận tới 537 nghìn~\cite{toms_c3adblock,cnx_c3adblock} & Không cần hệ điều hành, khởi động trong vài giây, cắm thẳng vào cổng USB của router, OTA, dashboard web \\
+ESP32\_AdBlocker & Mọi thiết bị & Giới hạn bởi PSRAM; bản 4~MB PSRAM có thể phải cắt bớt danh sách~\cite{s60sc} & Tra cứu dưới 50\usec{} (S3) hoặc dưới 100\usec{} (ESP32) theo tác giả công bố~\cite{s60sc}; tải danh sách hằng ngày \\
+Pi-hole / AdGuard Home trên Pi Zero 2~W & Mọi thiết bị & Hàng triệu tên miền & Pi-hole cần tối thiểu 512~MB RAM, 2~GB lưu trữ~\cite{pihole_prereq}; DHCP, regex, log truy vấn~\cite{pihole_regex}; AdGuard Home có DoH/DoT, DHCP tích hợp~\cite{adguardhome} \\
+Pi-hole / AdGuard Home trên Pi 4/5 & Mọi thiết bị & Hàng triệu tên miền & Như trên, chịu tải lớn hơn \\
+AdGuard Home trên OpenWrt & Mọi thiết bị & Tùy RAM router & Cần tối thiểu khoảng 50~MB RAM trống; router yếu có thể không chạy được~\cite{openwrt_agh} \\
+DNS đám mây & Thiết bị được cấu hình & Nhà cung cấp quản lý & DoH/DoT, hoạt động cả ngoài mạng nhà; nhà cung cấp thấy mọi truy vấn \\
+Tiện ích trình duyệt & Chỉ trình duyệt đã cài & Rất lớn, có cả bộ lọc giao diện & Ẩn được phần tử trong trang; không bảo vệ được ứng dụng trên TV thông minh hay thiết bị IoT, nơi thường không cài được trình chặn~\cite{varmarken2020} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Để so sánh, một hộ gia đình với khoảng 10.000 truy vấn DNS mỗi ngày sẽ dùng khoảng 300.000 truy vấn mỗi tháng, tức gần hết hạn mức miễn phí của NextDNS~\cite{nextdns_300k}. Con số 10.000 là giả định minh hoạ, không phải số đo. Các giải pháp tự vận hành (ESP32, Pi-hole) không có hạn mức này.
+
+\subsection{Ưu điểm của ESP32-C3}
+
+\begin{enumerate}
+  \item \textbf{Chi phí và điện năng thấp nhất} trong nhóm giải pháp phần cứng.
+  \begin{itemize}
+    \item Mạch rẻ hơn Pi Zero 2~W khoảng 3--7 lần, chưa tính thẻ SD~\cite{toms_zero2w}.
+    \item Công suất ước tính thấp hơn Pi Zero 2~W khi rảnh (khoảng 0,6~W~\cite{cnx_zero2w}) và thấp hơn Pi 4 khoảng 6--9 lần (khoảng 2,6~W~\cite{rpi_lowpower}).
+    \item Không chịu ảnh hưởng của các đợt tăng giá do thiếu RAM năm 2026~\cite{rpi_price2026}.
+  \end{itemize}
+  \item \textbf{Không có hệ điều hành và thẻ SD.} Không cần cập nhật bản vá hệ điều hành, không lo hỏng thẻ SD khi mất điện đột ngột, khởi động lại chỉ mất vài giây.
+  \item \textbf{Bề mặt tấn công nhỏ.} Firmware chỉ chạy một số dịch vụ cố định (DNS, dashboard HTTP có xác thực, OTA có mật khẩu).
+  \item \textbf{Truy vấn DNS ở lại trong mạng nhà} cho đến khi chuyển tiếp lên upstream. Với dịch vụ DNS đám mây, nhà cung cấp thấy toàn bộ lịch sử truy vấn và có hạn mức sử dụng~\cite{nextdns_300k}.
+  \item \textbf{Bảo vệ được thiết bị không cài được trình chặn}, như TV thông minh và thiết bị IoT~\cite{varmarken2020}. Đây là ưu điểm chung của mọi giải pháp chặn ở tầng DNS so với tiện ích trình duyệt.
+  \item \textbf{Dùng flash hiệu quả, không cần PSRAM.} Băm 40 bit chiếm 5 byte mỗi tên miền, so với khoảng 17 byte khi lưu chuỗi. Xác suất trùng băm gần như bằng 0 ở 141 nghìn tên miền và khoảng 1 cặp ở 537 nghìn. Trong khi đó, ESP32\_AdBlocker cần 8~MB PSRAM để chứa một danh sách cỡ hiện nay~\cite{s60sc}.
+\end{enumerate}
+
+\subsection{Nhược điểm và giới hạn}
+
+\begin{enumerate}
+  \item \textbf{Không có cache câu trả lời DNS, và xử lý tuần tự.} Thiết bị chờ upstream trả lời xong mới xử lý truy vấn tiếp theo. Năng lực phục vụ bị chặn trên bởi độ trễ mạng tới upstream, chứ không phải bởi tốc độ tra danh sách.
+  \item \textbf{Chỉ trả lời DNS qua IPv4, không có DoH/DoT}, trong khi AdGuard Home và NextDNS đều có~\cite{adguardhome,nextdns_300k}. Truy vấn từ máy khách tới thiết bị và từ thiết bị lên upstream đều là văn bản rõ.
+  \item \textbf{Dashboard dùng HTTP thường với Basic Auth}, chỉ an toàn trong phạm vi mạng LAN tin cậy.
+  \item \textbf{Không có regex hay wildcard, không có log truy vấn lâu dài, không có DHCP.} Pi-hole có đủ cả ba~\cite{pihole_regex}. Thiết bị chỉ so khớp chính xác tên miền và các hậu tố của nó.
+  \item \textbf{Dung lượng danh sách giới hạn ở khoảng 250 nghìn tên miền} với bảng phân vùng hiện tại, ít hơn nhiều so với Pi-hole.
+  \item \textbf{Chỉ kết nối qua WiFi 2,4~GHz}, nên chịu nhiễu và mất gói. Trong thực nghiệm, khoảng 2,6\% truy vấn bị mất do đường WiFi, ở cả hai bản firmware.
+  \item \textbf{Xác suất trùng băm khác 0.} Một tên miền sạch có thể bị chặn nhầm nếu băm 40 bit của nó trùng với một tên miền trong danh sách. Xác suất rất nhỏ ở cỡ danh sách hiện tại.
+  \item \textbf{Giới hạn chung của chặn ở tầng DNS:} không chặn được quảng cáo phục vụ từ cùng tên miền với nội dung, chẳng hạn quảng cáo chèn phía máy chủ trong video. Tiện ích trình duyệt xử lý được một phần trường hợp này nhờ bộ lọc giao diện~\cite{varmarken2020}.
+\end{enumerate}
+
+\paragraph{Định vị.} ESP32-C3 adblock không thay thế được Pi-hole hay AdGuard Home về tính năng. Nó phù hợp làm \textbf{bộ chặn tối giản, gần như không cần bảo trì} cho mạng gia đình, hoặc làm \textbf{DNS dự phòng} cho một Pi-hole chính. Bloom filter giải quyết điểm yếu về hiệu năng tra cứu do thiếu RAM gây ra, nhưng không thay đổi các giới hạn về tính năng nêu trên.
+
+\section{Hiện trạng project}
+\label{sec:status}
+
+\paragraph{Đã có} (nhánh \code{main}, commit \code{e3bd0be}):
+\begin{itemize}
+  \item DNS sinkhole với danh sách lưu dạng băm 40 bit đã sắp xếp trên flash, tìm kiếm qua chỉ mục cấp 1 và tìm kiếm nhị phân.
+  \item Danh sách chặn tùy chỉnh và cache quyết định chặn 256 mục.
+  \item Dashboard web: thống kê theo từng máy khách, chặn máy khách, thêm tên miền tùy chỉnh. Các thao tác thay đổi trạng thái yêu cầu Basic Auth và header chống CSRF.
+  \item Cập nhật OTA cả firmware và danh sách chặn, tải danh sách định kỳ. Danh sách mới chỉ thay thế danh sách cũ sau khi kiểm tra hợp lệ.
+  \item Cổng cấu hình WiFi (captive portal), mDNS (\code{c3adblock.local}), chọn upstream DNS.
+  \item Biên dịch được cho ESP32-C3 (mục tiêu chính), ESP32 thường và ESP8266. Có vỏ hộp thiết kế tham số.
+\end{itemize}
+
+\paragraph{Đóng góp của báo cáo này} (nhánh \code{bloom-prefilter}, chưa hợp nhất vào \code{main}):
+\begin{itemize}
+  \item Lớp tiền lọc Bloom tách thành module riêng (\code{src/bloom.*}), với \kk{} tự động.
+  \item Bộ công cụ đo trên thiết bị (\code{-DBENCH}, \code{src/bench.*}, các endpoint \code{/bench/*}) và các script phân tích.
+\end{itemize}
+
+\paragraph{Chưa có:}
+\begin{itemize}
+  \item Cache câu trả lời DNS và chuyển tiếp không chặn (non-blocking forwarding).
+  \item Định dạng lưu trữ nhỏ hơn: hậu tố 3 byte, chứa thêm khoảng 40\% tên miền mỗi MB.
+  \item Vai trò DHCP server để thiết bị tự quảng bá mình làm DNS.
+  \item Trình cài đặt firmware qua trình duyệt (đã có trong \code{docs/}, cần lưu trữ trên web).
+\end{itemize}

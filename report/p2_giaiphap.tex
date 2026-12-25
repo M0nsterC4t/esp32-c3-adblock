@@ -1,0 +1,232 @@
+\chapter{Giải pháp}
+\label{ch:giaiphap}
+
+%=====================================================================
+\section{Lý thuyết cơ bản về các cấu trúc dữ liệu và thuật toán sử dụng}
+\label{sec:lythuyet}
+
+\subsection{Hàm băm FNV-1a và băm cắt ngắn}
+
+FNV-1a là hàm băm không mật mã, rất đơn giản: bắt đầu từ một hằng số $h_0$, với mỗi byte $c$ của xâu thì $h \leftarrow (h \oplus c)\cdot p \bmod 2^{64}$, với $p$ = \code{0x100000001b3}. AdBlock giữ 40 bit thấp của kết quả, nên mỗi tên miền chiếm đúng 5 byte, so với trung bình khoảng 17 byte khi lưu xâu.
+
+Cắt ngắn băm làm xuất hiện khả năng hai tên miền khác nhau có cùng băm. Với $n$ phần tử băm đều vào $N = 2^{40}$ giá trị, số cặp trùng kỳ vọng xấp xỉ $\binom{n}{2}/N \approx n^2/(2N)$ (bài toán ngày sinh). Với $n$ = 148.351 con số này khoảng 0,01; với 537 nghìn khoảng 0,13. Băm 32 bit sẽ cho khoảng 2,6 cặp trùng ở $n$ = 148.351, còn băm 64 bit tốn thêm 3 byte mỗi tên miền mà không cần thiết.
+
+\subsection{Mảng đã sắp xếp, tìm kiếm nhị phân và chỉ mục thưa}
+
+Trên một mảng $n$ phần tử đã sắp xếp, tìm kiếm nhị phân trả lời “$x$ có trong mảng không” sau tối đa $\lceil \log_2 (n+1) \rceil$ phép so sánh, với $n$ = 148.351 là 18 phép. Nếu mảng nằm trên flash, mỗi phép so sánh là một lần đọc flash, quá chậm.
+
+\textbf{Chỉ mục thưa} (sparse index) giải quyết việc này: giữ trong RAM $I$ phần tử mốc, cách đều nhau trong mảng, mỗi mốc chia mảng thành một đoạn khoảng $n/(I-1)$ phần tử. Tra $x$ gồm hai bước:
+\begin{enumerate}
+  \item tìm nhị phân trên $I$ mốc trong RAM ($\lceil \log_2 I \rceil$ phép so sánh, không đọc flash) để xác định đoạn chứa $x$;
+  \item đọc \emph{một lần} cả đoạn đó từ flash vào bộ đệm rồi duyệt.
+\end{enumerate}
+Độ phức tạp thời gian là $O(\log I + n/I)$, trong đó chỉ có đúng \textbf{một} lần đọc flash; bộ nhớ RAM là $O(I)$.
+
+\subsection{Cache ánh xạ trực tiếp}
+
+Cache ánh xạ trực tiếp (direct-mapped) có $C$ ô; khoá $x$ chỉ được đặt ở ô $x \bmod C$. Tra và ghi đều $O(1)$; nếu hai khoá cùng ô thì khoá sau ghi đè khoá trước. Cấu trúc này hợp với tải DNS vì cùng một tên miền thường được hỏi lặp lại trong thời gian ngắn.
+
+\subsection{Bộ lọc Bloom}
+\label{sec:bloom-lythuyet}
+
+\begin{dinhnghia}[Bộ lọc Bloom~\cite{bloom1970}]
+Bộ lọc Bloom biểu diễn một tập $H$ gồm $n$ phần tử bằng một mảng $B$ gồm $m$ bit, ban đầu đều bằng 0, cùng $k$ hàm băm $g_1, \dots, g_k$ ánh xạ phần tử vào $\{0, \dots, m-1\}$.
+\begin{itemize}
+  \item \textbf{Thêm} $x$: đặt $B[g_i(x)] \leftarrow 1$ với mọi $i = 1..k$.
+  \item \textbf{Tra} $x$: trả lời “có thể có” nếu $B[g_i(x)] = 1$ với mọi $i$; ngược lại trả lời “chắc chắn không có”.
+\end{itemize}
+\end{dinhnghia}
+
+\begin{menhde}[Không có âm tính giả]
+Nếu $x$ đã được thêm vào bộ lọc thì phép tra $x$ luôn trả lời “có thể có”.
+\end{menhde}
+\begin{proof}
+Khi thêm $x$, cả $k$ bit $B[g_i(x)]$ được đặt bằng 1. Bộ lọc không bao giờ xoá bit, nên các bit này vẫn bằng 1 khi tra.
+\end{proof}
+
+\paragraph{Tỉ lệ dương tính giả.} Giả sử các hàm băm phân bố đều và độc lập. Sau khi thêm $n$ phần tử (tổng cộng $kn$ lần đặt bit), xác suất một bit cụ thể vẫn bằng 0 là
+\[
+  p_0 = \left(1 - \frac{1}{m}\right)^{kn} \approx e^{-kn/m}.
+\]
+Một phần tử $y \notin H$ bị báo nhầm khi cả $k$ bit của nó đều bằng 1, nên
+\begin{equation}
+  \label{eq:fp}
+  \text{FP}(k) = \left(1 - e^{-kn/m}\right)^{k}.
+\end{equation}
+Đạo hàm theo $k$ bằng 0 khi $e^{-kn/m} = 1/2$, cho số hàm băm tối ưu và FP nhỏ nhất~\cite{broder2004}:
+\begin{equation}
+  \label{eq:kopt}
+  k_\text{opt} = \frac{m}{n}\ln 2, \qquad \text{FP}_\text{min} = 2^{-k_\text{opt}} \approx 0{,}6185^{\,m/n}.
+\end{equation}
+Tại $k_\text{opt}$ đúng một nửa số bit bằng 1. Với $k$ nhỏ hơn, mỗi lần kiểm tra quá yếu; với $k$ lớn hơn, mảng bị lấp đầy nhanh. FP chỉ phụ thuộc vào số bit cho mỗi phần tử $m/n$, nên ngân sách RAM quyết định FP tối thiểu.
+
+\subsection{Băm kép (double hashing) và splitmix64}
+\label{sec:bamkep}
+
+Tính $k$ hàm băm độc lập tốn kém. Kirsch và Mitzenmacher~\cite{kirsch2008} chứng minh rằng có thể sinh cả $k$ vị trí từ hai giá trị băm $a, b$:
+\begin{equation}
+  \label{eq:doublehash}
+  g_i(x) = (a + i \cdot b) \bmod m, \qquad i = 0, \dots, k-1,
+\end{equation}
+mà FP tiệm cận vẫn bằng công thức~\eqref{eq:fp}. Hai giá trị $a, b$ được lấy từ hai nửa 32 bit của \textbf{splitmix64}, một hàm trộn 64 bit gồm ba phép XOR-dịch và hai phép nhân, có tính chất tuyết lở tốt: đổi một bit đầu vào làm đổi khoảng một nửa số bit đầu ra. Khi $m$ là lũy thừa của 2, phép $\bmod\ m$ trở thành phép AND với $m-1$; nếu ép $b$ lẻ thì $b$ nguyên tố cùng nhau với $m$, nên $k$ vị trí luôn đôi một khác nhau khi $k \le m$.
+
+%=====================================================================
+\section{Cấu trúc dữ liệu và thuật toán chính}
+\label{sec:ctdl-chinh}
+
+\subsection{Kiến trúc tra cứu nhiều lớp}
+
+Mỗi hậu tố của tên miền đi qua các lớp theo thứ tự ở hình~\ref{fig:kientruc}. Các lớp đầu rẻ và trả lời được phần lớn trường hợp; chỉ phần còn lại mới phải đọc flash.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  node distance=5mm and 7mm,
+  box/.style={draw, rounded corners, align=center, minimum height=10mm, font=\small, fill=#1},
+  box/.default=white,
+  arr/.style={-{Stealth[length=2.5mm]}, thick},
+  lab/.style={font=\scriptsize, midway}]
+  \node[box=gray!10] (q) {Hậu tố $s$\\$x = h(s)$};
+  \node[box=orange!15, right=of q] (c) {Danh sách\\tự thêm};
+  \node[box=yellow!20, right=of c] (ca) {Cache\\256 ô};
+  \node[box=green!15, right=of ca, very thick] (b) {\textbf{Bloom}\\64~KiB RAM};
+  \node[box=blue!10, right=of b] (f) {Bảng băm\\trên flash};
+  \node[box=red!15] (blk) at ([yshift=-22mm]ca) {CHẶN\\\code{0.0.0.0}};
+  \node[box=gray!20] (fw) at ([yshift=-22mm]$(b)!0.5!(f)$) {hậu tố tiếp theo\\hoặc CHO QUA};
+  \draw[arr] (q) -- (c);
+  \draw[arr] (c) -- node[lab, above] {không} (ca);
+  \draw[arr] (ca) -- node[lab, above] {trượt} (b);
+  \draw[arr] (b) -- node[lab, above] {có thể} (f);
+  \draw[arr] (c) |- node[lab, pos=0.3, left] {có} (blk);
+  \draw[arr] (ca) -- node[lab, right] {có} (blk);
+  \draw[arr, very thick] (b) -- node[lab, left] {\textbf{không}} (fw);
+  \draw[arr] (f) -- node[lab, right] {không} (fw);
+  \draw[arr] (f.south east) -- ++(0,-30mm) -| node[lab, pos=0.25, below] {có} (blk.south);
+\end{tikzpicture}
+\caption{Thứ tự các lớp tra cứu của AdBlock. Nhánh “Bloom: không” (in đậm) là nhánh được thêm vào để tránh đọc flash.}
+\label{fig:kientruc}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Danh sách tự thêm:} tối đa 200 băm do người dùng nhập trên dashboard, duyệt tuyến tính và không cache, vì danh sách này thay đổi lúc chạy.
+  \item \textbf{Cache:} 256 ô ánh xạ trực tiếp, khoá là băm 40 bit, giá trị là kết quả tra flash. Chỉ kết quả đọc từ flash mới được ghi vào cache; câu trả lời “không” của Bloom đã đủ rẻ nên không chiếm chỗ trong cache.
+  \item \textbf{Bloom:} lớp mới của đề tài, $m = 2^{19}$ bit, $k$ tự động (mục~\ref{sec:thamso}).
+  \item \textbf{Bảng băm trên flash:} file \code{blocklist.bin} gồm $n$ băm 40 bit (5 byte, little-endian) đã sắp xếp tăng dần, cộng chỉ mục thưa $I$ = 4.096 mốc trong RAM (20~KB).
+\end{itemize}
+
+\subsection{Tra bảng băm trên flash}
+
+\begin{algorithm}[htbp]
+\caption{\textsc{InFlash}$(x)$: tra băm $x$ trong bảng trên flash qua chỉ mục thưa.}
+\label{alg:inflash}
+\begin{algorithmic}[1]
+\Require chỉ mục $\mathit{idx}[0..I-1]$ trong RAM, $\mathit{idx}[j]$ = phần tử thứ $\lfloor j(n-1)/(I-1) \rfloor$ của file
+\Ensure \textbf{true} nếu $x \in H$
+\If{$x < \mathit{idx}[0]$ \textbf{hoặc} $x > \mathit{idx}[I-1]$} \State \Return \textbf{false} \EndIf
+\State tìm nhị phân trên $\mathit{idx}[0..I-2]$: $\mathit{seg} \gets$ mốc lớn nhất $< x$; nếu gặp $\mathit{idx}[j] = x$ thì \Return \textbf{true}
+\State $\mathit{lo} \gets \lfloor \mathit{seg}(n-1)/(I-1) \rfloor$, \quad $\mathit{hi} \gets \lfloor (\mathit{seg}+1)(n-1)/(I-1) \rfloor$
+\State đọc các phần tử $\mathit{lo}..\mathit{hi}$ (tối đa 256) từ flash vào bộ đệm \Comment{\textbf{1 lần đọc flash}}
+\For{mỗi $v$ trong bộ đệm, theo thứ tự tăng}
+  \If{$v = x$} \State \Return \textbf{true} \EndIf
+  \If{$v > x$} \State \Return \textbf{false} \EndIf
+\EndFor
+\State \Return \textbf{false}
+\end{algorithmic}
+\end{algorithm}
+
+Với $n$ = 148.351 và $I$ = 4.096, mỗi đoạn có khoảng 36 băm (180 byte). Bước tìm nhị phân trong RAM tốn 12 phép so sánh; bước đọc flash chiếm gần như toàn bộ thời gian, khoảng 973\usec{}, do phải đi qua lớp hệ thống file LittleFS.
+
+\subsection{Dựng và tra bộ lọc Bloom}
+
+\begin{algorithm}[htbp]
+\caption{\textsc{BuildBloom}: dựng bộ lọc từ \code{blocklist.bin} trên thiết bị.}
+\label{alg:build}
+\begin{algorithmic}[1]
+\Require file $n$ băm trên flash; $m = 2^{19}$
+\Ensure bộ lọc sẵn sàng, hoặc bị tắt ($k = 0$)
+\State $k \gets 0$ \Comment{tắt trong lúc dựng: mọi phép tra đi thẳng xuống flash}
+\If{$n = 0$ \textbf{hoặc} cấp phát $m/8$ byte thất bại} \State \Return \EndIf
+\State xoá mảng bit $B$; \quad $k^\ast \gets \operatorname{clamp}\big(\operatorname{round}(\tfrac{m}{n}\ln 2),\ 1,\ 8\big)$
+\State $\mathit{added} \gets 0$
+\While{$\mathit{added} < n$}
+  \State đọc tuần tự khối tiếp theo (tối đa 256 băm)
+  \If{đọc thiếu} \State \Return \Comment{giữ $k = 0$: một băm thiếu sẽ là âm tính giả} \EndIf
+  \For{mỗi băm $x$ trong khối} \State \textsc{BloomAdd}$(x)$ với $k^\ast$ hàm \EndFor
+  \State $\mathit{added} \gets \mathit{added} + |\text{khối}|$
+\EndWhile
+\State $k \gets k^\ast$ \Comment{chỉ bật bộ lọc khi đã thêm đủ $n$ băm}
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[htbp]
+\caption{\textsc{BloomMayContain}$(x)$.}
+\label{alg:query}
+\begin{algorithmic}[1]
+\If{$k = 0$} \State \Return \textbf{true} \Comment{bộ lọc tắt: không loại trừ gì} \EndIf
+\State $g \gets \text{splitmix64}(x \oplus \code{0x9e3779b97f4a7c15})$
+\State $a \gets g \bmod 2^{32}$, \quad $b \gets \lfloor g / 2^{32} \rfloor \;\textbf{OR}\; 1$
+\For{$i \gets 0$ \textbf{to} $k-1$}
+  \If{$B[(a + i b) \;\textbf{AND}\; (m-1)] = 0$} \State \Return \textbf{false} \Comment{chắc chắn không có} \EndIf
+\EndFor
+\State \Return \textbf{true} \Comment{có thể có}
+\end{algorithmic}
+\end{algorithm}
+
+Bộ lọc được khoá theo \emph{băm 40 bit đã lưu} chứ không theo xâu tên miền. Nhờ vậy nó dựng được ngay trên thiết bị từ chính file \code{blocklist.bin}, không cần thêm file nào và không phải sửa công cụ dựng danh sách. Hai thuật toán trên khớp với \code{src/bloom.cpp} và hàm \code{buildBloom()} trong \code{src/main.cpp}.
+
+\subsection{Thuật toán tra cứu đầy đủ}
+
+\begin{algorithm}[htbp]
+\caption{\textsc{IsBlocked}$(d)$: quyết định chặn cho tên miền $d$.}
+\label{alg:lookup}
+\begin{algorithmic}[1]
+\For{mỗi $s \in \operatorname{suf}(d)$, từ dài đến ngắn}
+  \State $x \gets \text{FNV-1a}_{40}(s)$
+  \If{$x \in$ danh sách tự thêm} \State \Return \textbf{CHẶN} \EndIf
+  \If{cache[$x \bmod 256$] có khoá $x$}
+    \If{giá trị là “có”} \State \Return \textbf{CHẶN} \EndIf
+    \State \textbf{tiếp tục} với hậu tố sau
+  \EndIf
+  \If{\textbf{not} \textsc{BloomMayContain}$(x)$} \State \textbf{tiếp tục} \Comment{không đọc flash, không ghi cache} \EndIf
+  \State $r \gets$ \textsc{InFlash}$(x)$; \quad ghi $(x, r)$ vào cache[$x \bmod 256$]
+  \If{$r$} \State \Return \textbf{CHẶN} \EndIf
+\EndFor
+\State \Return \textbf{CHO QUA}
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Chọn tham số $m$ và $k$}
+\label{sec:thamso}
+
+\begin{itemize}
+  \item \textbf{Kích thước $m$:} lũy thừa của 2 lớn nhất mà một khối heap liền còn chứa được. Khối liền lớn nhất đo được là 106--115~KB, nhỏ hơn 131.072 byte của bộ lọc 128~KiB, nên chọn $m = 2^{19}$ bit = 64~KiB. Sau khi cấp phát vẫn còn khoảng 55~KB heap cho WiFi và máy chủ web.
+  \item \textbf{Số hàm băm $k$:} tính lúc chạy theo~\eqref{eq:kopt}, $k = \operatorname{round}\big((m/n)\ln 2\big)$, kẹp vào $[1, 8]$. Có thể ép $k$ cố định khi biên dịch bằng \code{-DBLOOM\_K=<k>}, chỉ để thực nghiệm.
+\end{itemize}
+
+Với danh sách thực nghiệm $n$ = 148.351: $m/n$ = 3,53 bit/tên miền, $k_\text{opt}$ = 2,45, nên $k = 2$. Theo~\eqref{eq:fp}, tỉ lệ bit bằng 1 là $1 - e^{-2n/m}$ = 43,2\% và FP lý thuyết là 18,68\%. Với danh sách đang chạy thực tế ($n$ = 168.776), $m/n$ = 3,11 và $k$ vẫn bằng 2, FP lý thuyết khoảng 22,5\%.
+
+\subsection{Phân tích độ phức tạp}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Chi phí bộ nhớ và thời gian của từng lớp ($n$ = 148.351, $I$ = 4.096, $C$ = 256, $m = 2^{19}$, $k = 2$).}
+\label{tab:phuctap}
+\begin{tabularx}{\textwidth}{@{}l l Y@{}}
+\toprule
+Thành phần & Bộ nhớ & Thời gian \\
+\midrule
+Bảng băm trên flash & $5n$ byte flash (742~KB) & --- \\
+Chỉ mục thưa & $5I$ byte RAM (20~KB) & $O(\log I)$ so sánh + 1 lần đọc flash $O(n/I)$ \\
+Cache & khoảng $7C$ byte RAM (1,8~KB) & $O(1)$ \\
+Bộ lọc Bloom & $m/8$ byte heap (64~KiB) & tra $O(k)$; dựng $O(nk)$ + đọc tuần tự $5n$ byte \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Thời gian kỳ vọng cho một tên miền không bị chặn, không có trong cache.} Gọi $t_\text{bloom}(k)$ là thời gian tra Bloom và $t_\text{flash}$ là thời gian một lần \textsc{InFlash}. Bloom trả lời “không” với xác suất $1-\text{FP}(k)$, còn lại phải đọc flash, nên
+\begin{equation}
+  \label{eq:cost}
+  T(k) = t_\text{bloom}(k) + \text{FP}(k)\cdot t_\text{flash}, \qquad \text{thông lượng} = 1/T(k).
+\end{equation}
+Vì $t_\text{flash} \approx 1\msec{}$ lớn hơn $t_\text{bloom} \approx 1\usec{}$ khoảng một nghìn lần, $T(k)$ gần như tỉ lệ với $\text{FP}(k)$. Chọn $k$ để cực tiểu hoá FP cũng chính là cực tiểu hoá thời gian tra. Không có Bloom thì $T = t_\text{flash}$; với FP = 18,7\%, mô hình dự đoán thông lượng tăng khoảng $1/0{,}187 \approx 5{,}3$ lần. Phần~\ref{ch:chuongtrinh} kiểm chứng dự đoán này trên thiết bị.

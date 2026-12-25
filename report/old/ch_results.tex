@@ -1,0 +1,269 @@
+\chapter{Kết quả}
+\label{ch:results}
+
+\section{So sánh A/B trên thiết bị ($k=2$)}
+\label{sec:ab}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{So sánh bản A (không Bloom) và bản B (Bloom, $k=2$). Trung vị của 5 lần chạy, danh sách 148.351 tên miền.}
+\label{tab:ab}
+\begin{tabularx}{\textwidth}{@{}Y r r r@{}}
+\toprule
+Chỉ số & A: không Bloom & B: Bloom $k=2$ & Thay đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tra tổng hợp, băm ngẫu nhiên (S-neg)}} \\
+Thông lượng & 989 lần/s & \textbf{5.270 lần/s} & $\times$5,3 \\
+Tỉ lệ lượt phải đọc flash & 100\% & 18,5\% & $-$81,5 điểm \% \\
+Nhánh Bloom âm, trung vị & --- & 0,73\usec{} & \\
+Nhánh đọc flash, trung vị & 973\usec{} & 973\usec{} & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tra tổng hợp, tên miền bị chặn (S-pos)}} \\
+Thông lượng & 1.016 lần/s & 1.015 lần/s & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Truy vấn DNS sạch (2.000 tên miền $\times$ 5)}} \\
+Thời gian tra, trung bình & 1.226\usec{} & \textbf{238\usec{}} & $-$81\% \\
+Thời gian tra, trung vị & 1.178\usec{} & \textbf{36,8\usec{}} & $-$97\% \\
+Số lần đọc flash & 2.073 & 350 & $-$83\% \\
+Xử lý toàn bộ truy vấn được phép, trung vị & 6,96\msec{} & 5,53\msec{} & $-$21\% \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Truy vấn DNS bị chặn (2.000 tên miền $\times$ 5)}} \\
+Thời gian tra, trung bình & 1.148\usec{} & 1.155\usec{} & không đổi \\
+\midrule
+\multicolumn{4}{@{}l}{\textit{Tài nguyên}} \\
+Heap trống & 125.576~B & 55.620~B & $-$69,96~KB \\
+Khối heap liền lớn nhất & 106.484~B & 38.900~B & \\
+Thời gian dựng Bloom & --- & 388\msec{} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/ab_lookup}
+\caption{Thời gian theo từng nhánh tra cứu, bản A so với bản B.}
+\label{fig:ab}
+\end{figure}
+
+\paragraph{Nhận xét.}
+\begin{itemize}
+  \item \textbf{Nhánh bị chặn và nhánh đọc flash không đổi.} Trường hợp bị chặn vẫn phải đọc flash để xác nhận. Bloom chỉ thêm khoảng 0,7\usec{}, tức khoảng 0,07\% của một lượt đọc flash.
+  \item \textbf{Lợi ích dồn vào trường hợp tên miền sạch.} Đây là trường hợp phổ biến nhất trong lưu lượng thật.
+  \item \textbf{Thời gian khứ hồi phía máy khách (RTT) không đổi}, khoảng 100\msec{} trung vị ở cả hai bản, mất gói khoảng 2,6\% ở cả hai. Thiết bị xử lý mọi truy vấn trong không quá 33\msec{}, nên RTT do đường mạng WiFi quyết định chứ không phải do thiết bị. Vì vậy RTT \textbf{không} được dùng để đánh giá thuật toán.
+\end{itemize}
+
+\section{FP theo số hàm băm $k$}
+\label{sec:fpk}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{FP trên thiết bị (100.000 phép thử mỗi cấu hình) so với mô phỏng và lý thuyết. KTC: khoảng tin cậy Wilson 95\%.}
+\label{tab:fpk}
+\begin{tabular}{@{}r r r r r c c@{}}
+\toprule
+$k$ & Lý thuyết & \begin{tabular}[c]{@{}r@{}}Mô phỏng:\\ băm ngẫu nhiên\end{tabular} & \begin{tabular}[c]{@{}r@{}}Mô phỏng: Tranco\\ (băm duy nhất)\end{tabular} & Thiết bị & KTC 95\% & \begin{tabular}[c]{@{}c@{}}Mô phỏng\\ $\in$ KTC\end{tabular} \\
+\midrule
+1 & 24,65\% & 24,69\% & 24,62\% & 24,50\% & 24,23--24,77\% & \checkmark \\
+\textbf{2} & \textbf{18,68\%} & \textbf{18,69\%} & \textbf{18,66\%} & \textbf{18,61\%} & 18,37--18,85\% & \checkmark \\
+3 & 18,73\% & 18,84\% & 18,77\% & 18,72\% & 18,48--18,97\% & \checkmark \\
+4 & 21,08\% & 21,24\% & 21,12\% & 21,20\% & 20,95--21,46\% & \checkmark \\
+5 & 24,86\% & 24,99\% & 24,85\% & 25,05\% & 24,79--25,32\% & \checkmark \\
+6 & 29,72\% & 29,86\% & 29,69\% & --- & & \\
+8 & 41,55\% & 41,72\% & 41,59\% & --- & & \\
+10 & 54,42\% & 54,54\% & 54,58\% & 54,84\% & 54,53--55,15\% & \checkmark \\
+12 & 66,42\% & 66,21\% & 66,32\% & --- & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fp_vs_k}
+\caption{FP theo $k$: lý thuyết, mô phỏng và thiết bị (có khoảng tin cậy 95\%).}
+\label{fig:fpk}
+\end{figure}
+
+\paragraph{Nhận xét.}
+\begin{enumerate}
+  \item \textbf{Đường cong hình chữ U, cực tiểu ở $k$ = 2--3}, đúng với $k_\text{opt}$ = 2,45.
+  \begin{itemize}
+    \item $k$ nhỏ: ít bit được đặt cho mỗi phần tử, nên mỗi lần kiểm tra yếu.
+    \item $k$ lớn: bảng bit bị lấp đầy. Ở $k=10$, 94\% số bit đã là 1.
+  \end{itemize}
+  \item \textbf{Ba nguồn độc lập khớp nhau.}
+  \begin{itemize}
+    \item Lý thuyết, mô phỏng và thiết bị lệch nhau dưới 0,4 điểm phần trăm.
+    \item Mô phỏng nằm trong khoảng tin cậy 95\% của thiết bị ở \textbf{6/6} giá trị $k$.
+    \item Như vậy hàm băm splitmix64 trên tên miền thật không gây lệch so với giả định băm ngẫu nhiên đều.
+  \end{itemize}
+  \item \textbf{Tên miền thật cho kết quả như băm ngẫu nhiên.} FP trên Tranco (băm duy nhất) lệch lý thuyết dưới 0,1 điểm phần trăm.
+\end{enumerate}
+
+\section{Kiểm định giữa các giá trị $k$}
+\label{sec:sig}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kiểm định ý nghĩa thống kê giữa các giá trị $k$.}
+\label{tab:sig}
+\begin{tabularx}{\textwidth}{@{}l Y r r r@{}}
+\toprule
+So sánh & Dữ liệu & FP & Thống kê & $p$ \\
+\midrule
+$k=2$ và $k=3$ & Thiết bị, 2 $\times$ 100.000 & 18,61\% / 18,72\% & $z = -0{,}64$ & 0,52 \\
+$k=2$ và $k=3$ & Mô phỏng Tranco, 992.597 cặp (McNemar) & 18,66\% / 18,77\% & $z = -2{,}81$ & 0,005 \\
+$k=2$ và $k=4$ & Mô phỏng Tranco, McNemar & 18,66\% / 21,12\% & $z = -51{,}5$ & $< 10^{-100}$ \\
+$k=2$ và $k=5$ & Mô phỏng Tranco, McNemar & 18,66\% / 24,85\% & $z = -118$ & $< 10^{-100}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Trên thiết bị, $k=2$ và $k=3$ không phân biệt được.} Mẫu khoảng $10^5$ chưa đủ để phát hiện chênh lệch 0,1 điểm phần trăm.
+  \item \textbf{Trên mô phỏng với khoảng $10^6$ cặp, $k=2$ tốt hơn $k=3$ có ý nghĩa thống kê} ($p$ = 0,005), nhưng hiệu ứng chỉ 0,11 điểm phần trăm và không có ý nghĩa thực tiễn.
+  \item \textbf{$k=4$ và $k=5$ kém hơn rõ rệt.}
+\end{itemize}
+
+\section{Mô hình chi phí và thông lượng}
+\label{sec:throughput}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Thông lượng tra băm ngẫu nhiên (S-neg), tính bằng số lần tra mỗi giây: đo được và dự đoán theo phương trình~\eqref{eq:cost}.}
+\label{tab:throughput}
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Cấu hình & Đo (trung vị $\pm$ độ lệch chuẩn) & Mô hình & Sai lệch \\
+\midrule
+A (không Bloom) & 989 $\pm$ 1 & 1.019 & $-$2,9\% \\
+B, $k=1$ & 3.994 $\pm$ 49 & 4.147 & $-$3,7\% \\
+\textbf{B, $\mathbf{k=2}$} & \textbf{5.249 $\pm$ 76} & \textbf{5.452} & $-$3,7\% \\
+B, $k=3$ & 5.224 $\pm$ 59 & 5.417 & $-$3,6\% \\
+B, $k=4$ & 4.609 $\pm$ 67 & 4.787 & $-$3,7\% \\
+B, $k=5$ & 3.916 $\pm$ 60 & 4.051 & $-$3,3\% \\
+B, $k=10$ & 1.798 $\pm$ 11 & 1.854 & $-$3,0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/throughput_vs_k}
+\caption{Thông lượng theo $k$: đo được so với mô hình chi phí.}
+\label{fig:throughput}
+\end{figure}
+
+\textbf{Mô hình đúng về hình dạng và thứ hạng của các cấu hình.} Sai lệch luôn cùng dấu và gần như cố định (3--4\%). Đây là chi phí vòng lặp đo không nằm trong mô hình: sinh số ngẫu nhiên, ghi histogram và \code{delay(1)} sau mỗi 20\msec{} để tránh watchdog. Chi phí này tương đương khoảng 7\usec{} mỗi lượt tra. Vì sai lệch có tính hệ thống chứ không ngẫu nhiên, mô hình dùng được để so sánh các cấu hình với nhau.
+
+Mô hình cũng cho thấy \textbf{FP quyết định thông lượng}: $t_\text{bloom}$ chỉ khoảng 1\usec{}, trong khi mỗi FP tốn khoảng 982\usec{}. Tăng $k$ thêm 1 chỉ tốn thêm 0,046\usec{}. Vì vậy tiêu chí chọn $k$ thực chất là cực tiểu hoá FP, và chi phí tính băm không đáng kể.
+
+\section{Tính đúng đắn: không có âm tính giả}
+\label{sec:allpos}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Phép đo ALLPOS: duyệt toàn bộ danh sách trên thiết bị.}
+\label{tab:allpos}
+\begin{tabular}{@{}l r r r r@{}}
+\toprule
+Cấu hình & Số băm kiểm tra & Bloom bỏ sót & Bảng flash bỏ sót & Thời gian \\
+\midrule
+A & 148.351 & --- & 0 & 19,8~s \\
+B, $k=1$ & 148.351 & 0 & 0 & 20,0~s \\
+B, $k=2$ & 148.351 & 0 & 0 & 19,9~s \\
+B, $k=4$ & 148.351 & 0 & 0 & 20,0~s \\
+B, $k=10$ & 148.351 & 0 & 0 & 20,1~s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Mô phỏng cũng cho FN = 0 ở mọi $k$ từ 1 đến 12. Lớp Bloom \textbf{không làm lọt} tên miền nào cần chặn. Kết luận này khớp với tính chất lý thuyết của bộ lọc Bloom (không có âm tính giả~\cite{bloom1970}), và còn xác nhận rằng bản cài đặt trên thiết bị (dựng bộ lọc, đọc file theo khối, băm) không có lỗi.
+
+\section{Lựa chọn kích thước bộ lọc $m$}
+\label{sec:msweep}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Quét $m$ trên mô phỏng, $k$ tự động, $n$ = 148.351.}
+\label{tab:msweep}
+\begin{tabular}{@{}r r r r r r@{}}
+\toprule
+$m$ & Bit/tên miền & $k$ & FP & Đọc flash tránh được & Thông lượng dự đoán \\
+\midrule
+16~KiB & 0,88 & 1 & 67,8\% & 32\% & 1.501/s \\
+32~KiB & 1,77 & 1 & 43,2\% & 57\% & 2.353/s \\
+\textbf{64~KiB} & \textbf{3,53} & \textbf{2} & \textbf{18,7\%} & \textbf{81\%} & \textbf{5.429/s} \\
+128~KiB & 7,07 & 5 & 3,35\% & 97\% & 29.607/s \\
+256~KiB & 14,14 & 8 & 0,12\% & 99,9\% & 451.631/s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fp_vs_m}
+\caption{FP theo kích thước bộ lọc $m$.}
+\label{fig:fpm}
+\end{figure}
+
+Bộ lọc là một mảng cấp phát liền khối, và $m$ phải là lũy thừa của 2 để thay phép mod bằng phép AND. Trên bản A, khối heap liền lớn nhất đo được là 106--115~KB, \textbf{nhỏ hơn 131.072~B} mà bộ lọc 128~KiB cần. Vì thế 64~KiB là kích thước lớn nhất khả thi.
+
+Sau khi cấp phát 64~KiB, heap vẫn còn khoảng 55~KB trống, đủ cho các thành phần còn lại: WiFi, máy chủ web, bộ đệm cập nhật danh sách. Muốn đạt FP khoảng 3\% cần phần cứng có PSRAM hoặc một danh sách nhỏ hơn.
+
+\section{Độ nhạy theo kích thước danh sách $n$}
+\label{sec:nsweep}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Mô phỏng với $m$ = 64~KiB, 300.000 phép thử mỗi điểm.}
+\label{tab:nsweep}
+\begin{tabular}{@{}r r r r r r r@{}}
+\toprule
+$n$ & \begin{tabular}[c]{@{}r@{}}$k_\text{opt}$\\ lý thuyết\end{tabular} & \begin{tabular}[c]{@{}r@{}}$k$ tốt nhất\\ đo được\end{tabular} & \begin{tabular}[c]{@{}r@{}}$k$\\ tự động\end{tabular} & \begin{tabular}[c]{@{}r@{}}FP tại\\ $k$ tự động\end{tabular} & \begin{tabular}[c]{@{}r@{}}FP nếu cố\\ định $k=2$\end{tabular} & \begin{tabular}[c]{@{}r@{}}Thiệt hại\\ (điểm \%)\end{tabular} \\
+\midrule
+25.000 & 14,5 & 11 & 8 (bị kẹp) & 0,01\% & 0,82\% & 0,006 \\
+50.000 & 7,3 & 7 & 7 & 0,63\% & 3,02\% & 0 \\
+75.000 & 4,9 & 5 & 5 & 3,47\% & 6,28\% & 0 \\
+112.556 & 3,2 & 3 & 3 & 10,7\% & 12,2\% & 0 \\
+\textbf{148.351} & 2,45 & 2 & \textbf{2} & \textbf{18,8\%} & 18,8\% & 0 \\
+200.000 & 1,8 & 2 & 2 & 28,5\% & 28,5\% & 0 \\
+250.000 & 1,45 & 2 & 1 & 37,9\% & 37,8\% & 0,124 \\
+370.000 & 0,98 & 1 & 1 & 50,6\% & 57,3\% & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Công thức tự chọn $k$ trùng với $k$ tối ưu thực nghiệm ở 6/8 điểm.} Hai điểm còn lại chỉ thiệt tối đa 0,12 điểm phần trăm.
+  \item \textbf{Cố định $k=2$ có thể thiệt rất nhiều khi danh sách nhỏ.} Ví dụ, với $n$ = 50 nghìn, FP là 3,0\% thay vì 0,6\%, gấp khoảng 5 lần.
+\end{itemize}
+Người dùng có thể chọn danh sách lớn hay nhỏ khác nhau, nên \textbf{tính $k$ tự động lúc chạy là thiết kế đúng}.
+
+\section{Lượt đối chứng (độ lặp lại)}
+\label{sec:control}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Lượt đầu so với lượt lặp lại ở cuối buổi đo.}
+\label{tab:control}
+\begin{tabularx}{\textwidth}{@{}Y r r r@{}}
+\toprule
+Chỉ số & Lượt đầu & Lượt lặp lại & Chênh lệch \\
+\midrule
+A: thông lượng S-neg & 989/s & 981/s & $-$0,8\% \\
+A: thời gian tra truy vấn DNS sạch, trung bình & 1.226\usec{} & 1.227\usec{} & +0,1\% \\
+B: thông lượng S-neg & 5.249/s & 5.257/s & +0,2\% \\
+B: FP & 18,61\% & 18,61\% & 0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kết quả không trôi theo thời gian. FP trùng tuyệt đối là điều mong đợi, vì bộ lọc Bloom tất định và hai lượt dùng cùng seed. Thứ tự đo vì vậy không ảnh hưởng đến kết luận.

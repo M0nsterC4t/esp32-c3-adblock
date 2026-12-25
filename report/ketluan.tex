@@ -1,0 +1,14 @@
+\chuongkhongso{Kết luận}
+
+Nhóm đã xây dựng AdBlock, bộ chặn quảng cáo ở tầng DNS chạy trên ESP32-C3 không có PSRAM, và bổ sung một lớp tiền lọc Bloom 64~KiB với $k$ tự động trước bảng băm trên flash. Trên thiết bị thật, lớp này:
+\begin{itemize}
+  \item tăng thông lượng tra tên miền không bị chặn khoảng \textbf{5,3 lần} (989 lên 5.249 lần/s);
+  \item loại bỏ \textbf{81\%} số lần đọc flash;
+  \item giảm thời gian tra trung bình của một truy vấn DNS không bị chặn từ \textbf{1,23\msec{} xuống 0,24\msec{}};
+  \item \textbf{không} làm lọt tên miền nào cần chặn và \textbf{không} làm chậm trường hợp bị chặn;
+  \item đổi lại khoảng 70~KB heap và 388\msec{} dựng bộ lọc mỗi lần nạp danh sách.
+\end{itemize}
+
+Tham số $k=2$ và $m$ = 64~KiB được chọn theo lý thuyết và được xác nhận bằng mô phỏng trên khoảng một triệu tên miền thật lẫn số đo phần cứng: mọi đại lượng đo được đều khớp dự đoán lý thuyết trong khoảng tin cậy. Khi kiểm thử với bốn trang kiểm tra trình chặn quảng cáo, AdBlock chặn 87--94\% tên miền quảng cáo và tracker được hỏi trực tiếp. Phần còn lại chủ yếu là những tên miền không thể chặn ở tầng DNS mà không làm hỏng dịch vụ.
+
+AdBlock phù hợp làm bộ chặn quảng cáo chi phí thấp, gần như không cần bảo trì cho hộ gia đình: năng lực xử lý dư hơn 100 lần so với tải điển hình, giá mạch khoảng 2--5~USD, công suất ước tính 0,3--0,45~W. Thiết bị không thay thế được Pi-hole hay AdGuard Home ở các tính năng như DoH/DoT, regex, DHCP hay danh sách hàng triệu tên miền.

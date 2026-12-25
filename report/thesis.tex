@@ -1,0 +1,219 @@
+%=====================================================================
+%  BÁO CÁO: BỘ CHẶN QUẢNG CÁO ADBLOCK TRÊN ESP32-C3 VỚI LỚP TIỀN LỌC BLOOM
+%  Trình biên dịch: pdfLaTeX + BibTeX (Overleaf: Menu → Compiler → pdfLaTeX)
+%    pdflatex thesis && bibtex thesis && pdflatex thesis && pdflatex thesis
+%=====================================================================
+\documentclass[12pt,a4paper,oneside]{report}
+
+%----------------------- Tiếng Việt ---------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[vietnamese]{babel}
+\usepackage{lmodern}
+\usepackage{textcomp}   % \textmu
+
+%----------------------- Trang & định dạng --------------------------
+\usepackage[left=3cm,right=2cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{setspace}\setstretch{1.3}
+\usepackage{indentfirst}
+\setlength{\parskip}{4pt}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{enumitem}
+\setlist{itemsep=2pt, topsep=4pt}
+\usepackage{booktabs,array,multirow,tabularx,longtable}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{etoolbox}
+
+%----------------------- Toán học -----------------------------------
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+
+%----------------------- Màu, hộp, hình -----------------------------
+\usepackage[dvipsnames]{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+
+%----------------------- Thuật toán & code --------------------------
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{listings}
+
+%----------------------- Liên kết (để cuối) -------------------------
+\usepackage[hidelinks,unicode]{hyperref}
+\setcounter{tocdepth}{1}
+
+%=====================================================================
+%  THÔNG TIN BÁO CÁO — SỬA Ở ĐÂY
+%=====================================================================
+\newcommand{\truong}{HỌC VIỆN KỸ THUẬT QUÂN SỰ}
+\newcommand{\monhoc}{[TÊN MÔN HỌC]}
+\newcommand{\tieude}{BÁO CÁO BÀI TẬP LỚN}
+\newcommand{\detai}{Bộ chặn quảng cáo AdBlock trên ESP32-C3\\
+  với lớp tiền lọc Bloom filter}
+\newcommand{\gvhd}{[Giảng viên hướng dẫn]}
+\newcommand{\noi}{Hà Nội}
+\newcommand{\thoigian}{tháng 12 năm 2026}
+
+%=====================================================================
+%  KÝ HIỆU, ĐƠN VỊ
+%=====================================================================
+\newcommand{\usec}{~\textmu s}
+\newcommand{\msec}{~ms}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+\AtBeginEnvironment{table}{\setstretch{1.0}}
+\AtBeginEnvironment{algorithm}{\setstretch{1.1}}
+
+\theoremstyle{definition}
+\newtheorem{dinhnghia}{Định nghĩa}[chapter]
+\newtheorem{vidu}{Ví dụ}[chapter]
+\theoremstyle{plain}
+\newtheorem{menhde}{Mệnh đề}[chapter]
+\renewcommand{\proofname}{Chứng minh}
+
+%=====================================================================
+%  THUẬT TOÁN — Việt hóa
+%=====================================================================
+\floatname{algorithm}{Thuật toán}
+\algrenewcommand\algorithmicrequire{\textbf{Đầu vào:}}
+\algrenewcommand\algorithmicensure{\textbf{Đầu ra:}}
+\algrenewcommand\algorithmicif{\textbf{nếu}}
+\algrenewcommand\algorithmicthen{\textbf{thì}}
+\algrenewcommand\algorithmicelse{\textbf{ngược lại}}
+\algrenewcommand\algorithmicwhile{\textbf{trong khi}}
+\algrenewcommand\algorithmicfor{\textbf{với}}
+\algrenewcommand\algorithmicdo{\textbf{thực hiện}}
+\algrenewcommand\algorithmicreturn{\textbf{trả về}}
+\algrenewcommand\algorithmicend{\textbf{kết thúc}}
+
+%=====================================================================
+%  ĐỊNH DẠNG: 4 PHẦN CHÍNH = 4 CHƯƠNG ĐÁNH SỐ LA MÃ
+%=====================================================================
+\renewcommand{\thechapter}{\Roman{chapter}}
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\centering}{PHẦN \thechapter}{8pt}{\LARGE\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-20pt}{20pt}
+\setcounter{secnumdepth}{2}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+% Mục lục: nhãn "Phần I." nằm trong cột rộng 6.5em; tên phần, mục không đánh số
+% (Tóm tắt, Danh sách...) và số của mục con đều bắt đầu ở cùng cột 6.5em.
+\titlecontents{chapter}[6.5em]{\addvspace{6pt}\bfseries}
+  {\contentslabel[Phần \thecontentslabel.]{6.5em}}{}{\hfill\contentspage}
+\titlecontents{section}[10em]{}
+  {\contentslabel[\thecontentslabel.]{3.5em}}{}{\titlerule*[0.6pc]{.}\contentspage}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Bộ chặn quảng cáo AdBlock trên ESP32-C3}
+\fancyhead[R]{\small\itshape\leftmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\chaptermark}[1]{\markboth{Phần \thechapter. #1}{}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\addto\captionsvietnamese{%
+  \renewcommand{\contentsname}{MỤC LỤC}%
+  \renewcommand{\bibname}{TÀI LIỆU THAM KHẢO}%
+  \renewcommand{\listfigurename}{DANH SÁCH HÌNH VẼ}%
+  \renewcommand{\listtablename}{DANH SÁCH BẢNG}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\appendixname}{Phụ lục}}
+
+% chương không đánh số (Tóm tắt, Kết luận...), có trong mục lục
+\newcommand{\chuongkhongso}[1]{%
+  \chapter*{#1}\phantomsection
+  \addcontentsline{toc}{chapter}{#1}\markboth{#1}{}}
+
+\DeclareGraphicsExtensions{.png,.jpg,.pdf}
+
+%=====================================================================
+\begin{document}
+%=====================================================================
+
+%---------------------------- TRANG BÌA -----------------------------
+\pagenumbering{alph}
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[line width=2pt,blue!60!black]
+    ([xshift=2cm,yshift=-1.5cm]current page.north west) rectangle
+    ([xshift=-1.5cm,yshift=1.5cm]current page.south east);
+  \draw[line width=0.6pt,blue!60!black]
+    ([xshift=2.15cm,yshift=-1.65cm]current page.north west) rectangle
+    ([xshift=-1.65cm,yshift=1.65cm]current page.south east);
+\end{tikzpicture}
+\centering
+{\large\bfseries \truong\par}
+\vspace{0.3cm}\rule{0.4\textwidth}{0.8pt}\par
+\vspace{1.2cm}
+% \includegraphics[width=3.5cm]{images/logo.png}\par   % bỏ % nếu có logo
+\vspace{1.5cm}
+{\Huge\bfseries \tieude\par}
+\vspace{0.8cm}
+{\Large\bfseries Đề tài: \detai\par}
+\vspace{2cm}
+\begin{tabular}{>{\bfseries}l l}
+Giảng viên hướng dẫn: & \gvhd \\
+Môn học: & \monhoc \\
+Nhóm sinh viên thực hiện: & \\
+\end{tabular}
+
+\vspace{0.4cm}
+\begin{tabular}{|c|l|c|c|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Lớp}\\\hline
+1 & Bùi Quang Đạo  & 2016120061 & CHKHMT38B26 \\\hline
+2 & Phạm Ngọc Đức  & 2016120002 & CHATTT38B26 \\\hline
+3 & Lê Anh Thư     & 2016120005 & CHATTT38B26 \\\hline
+\end{tabular}
+
+\vfill
+{\large \noi, \thoigian\par}
+\end{titlepage}
+
+%------------------------- PHẦN MỞ ĐẦU ------------------------------
+\pagenumbering{roman}
+\setcounter{page}{2}
+\input{tomtat}
+
+\tableofcontents
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+%------------------------- NỘI DUNG CHÍNH ---------------------------
+\cleardoublepage
+\pagenumbering{arabic}
+\include{p1_baitoan}
+\include{p2_giaiphap}
+\include{p3_chuongtrinh}
+\include{p4_sangtao}
+\include{ketluan}
+
+%---------------------------- TÀI LIỆU ------------------------------
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{\bibname}
+\bibliographystyle{unsrt}
+\bibliography{references}
+
+%---------------------------- PHỤ LỤC -------------------------------
+\appendix
+\renewcommand{\thechapter}{\Alph{chapter}}
+\renewcommand{\chaptermark}[1]{\markboth{Phụ lục \thechapter. #1}{}}
+\titleformat{\chapter}[display]
+  {\normalfont\Large\bfseries\centering}{PHỤ LỤC \thechapter}{8pt}{\LARGE\MakeUppercase}
+\titlecontents{chapter}[6.5em]{\addvspace{6pt}\bfseries}
+  {\contentslabel[Phụ lục \thecontentslabel.]{6.5em}}{}{\hfill\contentspage}
+\include{phuluc}
+
+\end{document}

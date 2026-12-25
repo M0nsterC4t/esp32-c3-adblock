@@ -1,0 +1,168 @@
+\chapter{Thảo luận}
+\label{ch:discussion}
+
+\section{Vì sao chọn $k=2$}
+\label{sec:whyk2}
+
+\begin{enumerate}
+  \item \textbf{Lý thuyết:} $k_\text{opt}$ = 2,45 (phương trình~\eqref{eq:fp}); làm tròn cho 2.
+  \item \textbf{Thực nghiệm:}
+  \begin{itemize}
+    \item $k=2$ cho FP thấp nhất trong mọi giá trị đã thử, cả trên thiết bị lẫn mô phỏng (bảng~\ref{tab:fpk}).
+    \item So với $k=3$, chênh lệch có ý nghĩa thống kê nhưng không đáng kể (0,11 điểm phần trăm, bảng~\ref{tab:sig}).
+    \item So với $k \ge 4$, $k=2$ tốt hơn rõ rệt.
+  \end{itemize}
+  \item \textbf{Chi phí:} cần ít phép đọc bit hơn $k=3$, nên thời gian dựng bộ lọc ngắn hơn (388\msec{} so với 400\msec{}) và nhánh Bloom âm nhanh hơn một chút.
+  \item \textbf{$k$ không được cố định cứng:} giá trị 2 là kết quả của công thức với danh sách cụ thể này. Mục~\ref{sec:nsweep} cho thấy công thức vẫn đúng khi kích thước danh sách thay đổi.
+\end{enumerate}
+
+\section{Những gì được cải thiện sau khi áp dụng Bloom filter}
+\label{sec:improve}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Tổng hợp trước và sau, theo số đo trên thiết bị (bản A so với bản B, $k=2$, trung vị của 5 lần chạy).}
+\label{tab:improve}
+\begin{tabularx}{\textwidth}{@{}Y r r r >{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
+\toprule
+Khía cạnh & Trước (A) & Sau (B) & Thay đổi & Nguồn \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Cải thiện rõ}} \\
+Thông lượng tra tên miền sạch & 989/s & 5.249/s & $\times$5,3 & Bảng~\ref{tab:throughput} \\
+Số lần đọc flash cho mỗi truy vấn sạch & 1,04 & 0,18 & $-$83\% & Bảng~\ref{tab:ab} \\
+Thời gian tra một truy vấn DNS sạch, trung bình & 1.226\usec{} & 238\usec{} & $-$81\% & Bảng~\ref{tab:ab} \\
+Thời gian tra một truy vấn DNS sạch, trung vị & 1.178\usec{} & 36,8\usec{} & $-$97\% & Bảng~\ref{tab:ab} \\
+Tỉ trọng thời gian tra trong thời gian xử lý một truy vấn được phép & khoảng 15\% & khoảng 3,4\% & & 1.226/8.077 so với 238/6.961\usec{} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Cải thiện vừa phải}} \\
+Thời gian xử lý một truy vấn được phép, trung bình & 8,08\msec{} & 6,96\msec{} & $-$14\% & \code{dns\_allowed} \\
+Thời gian xử lý một truy vấn được phép, trung vị & 6,96\msec{} & 5,53\msec{} & $-$21\% & \code{dns\_allowed} \\
+Năng lực phục vụ ước tính khi xử lý tuần tự & 124 truy vấn/s & 144 truy vấn/s & +16\% & Suy ra từ dòng trên \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Không đổi}} \\
+Tên miền bị chặn: thời gian tra / thông lượng & 1.148\usec{} / 1.016/s & 1.155\usec{} / 1.015/s & $\approx$0 & Bảng~\ref{tab:ab} \\
+RTT phía máy khách & khoảng 102\msec{} & khoảng 103\msec{} & $\approx$0 & Do mạng WiFi quyết định \\
+Tỉ lệ bỏ sót tên miền cần chặn & 0 & 0 & 0 & Bảng~\ref{tab:allpos} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Tệ hơn (chi phí)}} \\
+Heap trống & 125.576~B & 55.620~B & $-$70~KB & Bảng~\ref{tab:ab} \\
+Khối heap liền lớn nhất & 106.484~B & 38.900~B & $-$67~KB & Bảng~\ref{tab:ab} \\
+Thời gian dựng danh sách khi khởi động/cập nhật & --- & +388\msec{} & & Bảng~\ref{tab:ab} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Diễn giải.}
+\begin{enumerate}
+  \item \textbf{Bloom filter loại bỏ gần như toàn bộ chi phí tra danh sách cho tên miền sạch.} Đây chính là điểm yếu mà thiết kế "băm trên flash" tạo ra để đổi lấy việc không cần PSRAM. Sau khi có Bloom, 81\% truy vấn sạch được trả lời trong khoảng 1\usec{} thay vì khoảng 1\msec{}. Như vậy thiết bị giữ được ưu điểm về RAM của thiết kế băm trên flash mà phần lớn không còn phải trả giá bằng tốc độ.
+  \item \textbf{Nút thắt cổ chai đã chuyển sang chỗ khác.} Trước đây, tra danh sách chiếm khoảng 15\% thời gian xử lý một truy vấn được phép; giờ chỉ còn khoảng 3\%. Phần còn lại là chờ upstream trả lời và xử lý gói tin qua WiFi. Muốn cải thiện tiếp, cần làm \textbf{cache câu trả lời DNS và chuyển tiếp không chặn} (mục~\ref{sec:status}), chứ không phải tối ưu thêm bộ lọc.
+  \item \textbf{Tên miền bị chặn không nhanh hơn.} Bloom trả lời "có thể có", nên thiết bị vẫn phải đọc flash để xác nhận. Đây là giới hạn cố hữu của Bloom filter. Trường hợp này vẫn mất khoảng 1,9\msec{} từ đầu đến cuối và không cần chờ upstream, nên vẫn nhanh hơn trường hợp được phép.
+  \item \textbf{Người dùng khó cảm nhận khác biệt trên từng truy vấn.} RTT khoảng 100\msec{} do WiFi chi phối, nên mức giảm khoảng 1\msec{} không nhìn thấy được. Lợi ích nằm ở \textbf{năng lực phục vụ và độ ổn định khi tải tăng}: khi nhiều thiết bị cùng truy vấn hoặc một trang web sinh ra hàng chục truy vấn cùng lúc, mỗi truy vấn chiếm CPU ít hơn, nên hàng đợi ngắn hơn. Mức cải thiện khi tải đồng thời chưa được đo trực tiếp (mục~\ref{sec:limits}).
+  \item \textbf{Không đánh đổi về độ chính xác chặn.} Bloom không làm lọt tên miền nào cần chặn (bảng~\ref{tab:allpos}) và không thay đổi kết quả chặn của bất kỳ truy vấn nào.
+\end{enumerate}
+
+\paragraph{Đánh đổi.} Lớp Bloom chiếm khoảng 70~KB heap, tức khoảng một nửa heap trống, và làm khối liền lớn nhất giảm từ 106~KB xuống 39~KB. Đây là chi phí chính, và cũng là ràng buộc giới hạn $m$ ở mức 64~KiB. Khoảng 55~KB còn lại vẫn đủ cho các chức năng hiện tại, nhưng sẽ là ràng buộc khi thêm cache câu trả lời DNS. Khi đó cần cân nhắc giảm $m$ xuống 32~KiB (FP 43\%, vẫn tránh được 57\% số lần đọc flash) để nhường RAM.
+
+\section{Vị trí của project sau cải tiến}
+\label{sec:position}
+
+So với các giải pháp ở mục~\ref{sec:compare}, Bloom filter thu hẹp khoảng cách về \textbf{hiệu năng tra danh sách} giữa ESP32-C3 và các giải pháp giữ toàn bộ danh sách trong RAM (ESP32 có PSRAM, Pi-hole). Với tên miền sạch, phần lớn truy vấn giờ được trả lời từ RAM, trong khi phần cứng vẫn là mạch khoảng 2--5~USD, công suất khoảng 0,3--0,45~W, không cần PSRAM.
+
+Với ESP32\_AdBlocker lưu danh sách chuỗi trong PSRAM, tác giả công bố thời gian tra dưới 50\usec{} trên ESP32-S3 và dưới 100\usec{} trên ESP32~\cite{s60sc}. Trên ESP32-C3 không có PSRAM:
+\begin{itemize}
+  \item Trước khi có Bloom, mỗi lần tra tên miền sạch tốn khoảng 973\usec{}, chậm hơn ESP32\_AdBlocker khoảng 10--20 lần.
+  \item Sau khi có Bloom, 81\% số lần tra tên miền sạch chỉ mất khoảng 0,7\usec{}. Thời gian tra trung vị của một truy vấn DNS sạch là 36,8\usec{}, cùng cỡ với ESP32\_AdBlocker.
+  \item Đổi lại, thiết bị không cần 8~MB PSRAM.
+\end{itemize}
+Hai bên đo bằng phương pháp khác nhau, nên đây chỉ là so sánh cỡ độ lớn.
+
+Bloom filter \textbf{không} thay đổi các giới hạn về tính năng: không DoH/DoT, chỉ IPv4, không regex, không DHCP, không cache câu trả lời DNS. Thiết bị vẫn nên được hiểu là một \textbf{bộ chặn tối giản chi phí thấp}, không phải phương án thay thế đầy đủ cho Pi-hole hay AdGuard Home.
+
+\section{Mức độ phù hợp với quy mô hộ gia đình}
+\label{sec:household}
+
+Phần này đối chiếu năng lực đo được của thiết bị (chương~\ref{ch:results}) với tải điển hình của một mạng gia đình. Số liệu về hộ gia đình lấy từ nguồn ngoài và chỉ mang tính ước lượng. Hiện chưa có nghiên cứu đo đạc quy mô lớn nào về lưu lượng DNS của hộ gia đình.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Tải DNS điển hình của một hộ gia đình (số liệu tham khảo).}
+\label{tab:household-load}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.3\textwidth} Y >{\raggedright\arraybackslash}p{0.25\textwidth}@{}}
+\toprule
+Đại lượng & Giá trị tham khảo & Nguồn \\
+\midrule
+Số thiết bị kết nối mỗi hộ & trung bình khoảng 22 thiết bị (2025) & Bitdefender \& NETGEAR~\cite{bitdefender2025} \\
+Số truy vấn DNS mỗi ngày & vài nghìn đến khoảng 10.000; có hộ lên tới khoảng 100.000 do một vài thiết bị truy vấn liên tục & Ước tính của cộng đồng Pi-hole~\cite{pihole_traffic} \\
+Tỉ lệ truy vấn bị chặn & khoảng 10--30\%, thay đổi nhiều theo danh sách chặn & Tài liệu hướng dẫn Pi-hole~\cite{pihole_book} \\
+Tỉ lệ truy vấn sạch (được phép) & khoảng 70--90\% & Suy ra từ dòng trên \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Đối chiếu nhu cầu hộ gia đình với năng lực đo được (bản B, $k=2$).}
+\label{tab:household-fit}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth} Y Y >{\raggedright\arraybackslash}p{0.18\textwidth}@{}}
+\toprule
+Tiêu chí & Nhu cầu hộ gia đình & Năng lực thiết bị & Đánh giá \\
+\midrule
+Tốc độ truy vấn trung bình & 100.000/ngày $\approx$ 1,2 truy vấn/s (trường hợp nặng) & khoảng 144 truy vấn được phép/s, khoảng 530 truy vấn bị chặn/s khi xử lý tuần tự & Dư hơn 100 lần \\
+Đợt truy vấn dồn dập khi mở một trang web (giả định 50 truy vấn cùng lúc) & Xử lý xong trong thời gian người dùng không nhận ra & 50 $\times$ 6,96\msec{} $\approx$ 0,35~s nếu tất cả đều sạch và đi upstream & Chấp nhận được; phần lớn là chờ upstream \\
+Số thiết bị theo dõi trên dashboard & khoảng 22 & \code{MAX\_CLIENTS} = 96 & Đủ \\
+Kích thước danh sách chặn & StevenBlack + HaGeZi light $\approx$ 148 nghìn tên miền & khoảng 250 nghìn tên miền với phân vùng hiện tại & Đủ, còn dư khoảng 40\% \\
+Thời gian CPU tra danh sách mỗi ngày (100 nghìn truy vấn, 80\% sạch) & & Trước: khoảng 121~s; sau: khoảng 42~s (riêng truy vấn sạch: 98~s $\rightarrow$ 19~s) & Giảm khoảng 3 lần (5 lần với truy vấn sạch) \\
+Điện năng tiêu thụ cả năm & & 0,3--0,45~W $\times$ 8.760~h $\approx$ 3--4~kWh/năm (ước tính) & Không đáng kể; Pi 4 khi rảnh tiêu thụ khoảng 23~kWh/năm~\cite{rpi_lowpower} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Một số dòng trong bảng~\ref{tab:household-fit} là phép tính suy ra:
+\begin{itemize}
+  \item \textbf{Năng lực 144 và 530 truy vấn/s:} lấy nghịch đảo thời gian xử lý trung bình đo được (\code{dns\_allowed} 6,96\msec{}, \code{dns\_blocked} 1,88\msec{}). Con số này giả định thiết bị xử lý tuần tự liên tục; chưa được đo trực tiếp dưới tải đồng thời (mục~\ref{sec:limits}).
+  \item \textbf{Thời gian CPU mỗi ngày:} 100.000 truy vấn $\times$ 80\% sạch $\times$ thời gian tra trung bình (1.226\usec{} trước, 238\usec{} sau khi có Bloom), cộng 20\% bị chặn $\times$ khoảng 1.150\usec{} ở cả hai bản. Kết quả: trước khoảng 121~s, sau khoảng 42~s mỗi ngày. Phần riêng cho truy vấn sạch giảm từ 98~s xuống 19~s.
+\end{itemize}
+
+\paragraph{Kết luận về mức độ phù hợp.}
+\begin{enumerate}
+  \item \textbf{Về hiệu năng, thiết bị dư sức cho một hộ gia đình}, kể cả trước khi có Bloom. Tải trung bình chỉ khoảng 1\% năng lực xử lý tuần tự. Bloom không làm thay đổi kết luận "đủ hay không đủ" ở quy mô này. Nó làm tăng khoảng dự phòng khi tải dồn dập và giảm thời gian CPU bận tra danh sách. CPU đơn nhân dùng chung cho WiFi, máy chủ web và DNS, nên giảm thời gian bận cũng giúp dashboard và OTA phản hồi tốt hơn.
+  \item \textbf{Bloom đặc biệt phù hợp với cấu trúc tải của hộ gia đình.} Khoảng 70--90\% truy vấn là tên miền sạch~\cite{pihole_book}, đúng trường hợp Bloom tăng tốc. Với các truy vấn bị chặn, Bloom không giúp gì.
+  \item \textbf{Về chi phí vận hành}, thiết bị phù hợp nhất với hộ gia đình:
+  \begin{itemize}
+    \item Giá mạch thấp, điện năng không đáng kể, không cần bảo trì hệ điều hành.
+    \item Cắm được thẳng vào cổng USB của router.
+    \item Không có hạn mức truy vấn như dịch vụ đám mây miễn phí (300.000 truy vấn/tháng~\cite{nextdns_300k}). Một hộ có khoảng 10.000 truy vấn/ngày đã chạm mức đó.
+  \end{itemize}
+  \item \textbf{Giới hạn khi mở rộng quy mô.} Thiết bị không phù hợp cho văn phòng hay mạng nhiều VLAN cần:
+  \begin{itemize}
+    \item DHCP, chính sách theo nhóm, log truy vấn lâu dài, DoH/DoT;
+    \item danh sách chặn hàng triệu tên miền;
+    \item chịu tải đồng thời lớn mà chưa có chuyển tiếp không chặn.
+  \end{itemize}
+  Trong các trường hợp đó, Pi-hole hoặc AdGuard Home là lựa chọn hợp lý hơn (mục~\ref{sec:compare}).
+  \item \textbf{Điều kiện để dùng tốt trong gia đình:}
+  \begin{itemize}
+    \item Đặt thiết bị gần router để giảm mất gói WiFi (khoảng 2,6\% trong thực nghiệm).
+    \item Tắt DNS IPv6 quảng bá từ router để thiết bị không bị vòng qua.
+    \item Tắt DoH trên trình duyệt hoặc router, nếu không truy vấn sẽ không đi qua thiết bị~\cite{pihole_lowblock}.
+    \item Có thể cấu hình thiết bị làm DNS dự phòng cho một Pi-hole chính.
+  \end{itemize}
+\end{enumerate}
+
+\section{Hạn chế và các mối đe doạ đến tính hợp lệ}
+\label{sec:limits}
+
+\begin{enumerate}
+  \item \textbf{Tải tuần tự.} Mọi phép đo DNS gửi tuần tự từng truy vấn một. Chưa đo trường hợp nhiều máy khách gửi đồng thời.
+  \item \textbf{Phân bố truy vấn.} Danh sách tên miền sạch là top Tranco, không phải log truy vấn thật của một mạng gia đình. Với log thật, cache sẽ hấp thụ phần lớn các tên miền lặp lại, nên lợi ích đầu-cuối có thể nhỏ hơn con số S-neg. Phép đo S-neg vì vậy nên hiểu là \textbf{cận trên} của lợi ích cho tên miền chưa có trong cache. Chưa thực hiện phát lại log thật.
+  \item \textbf{Hậu tố phổ biến.} FP tính theo lượt tra trên Tranco (17,7\% ở $k=2$, 19,7\% ở $k=3$) lệch khỏi FP theo băm duy nhất. Nguyên nhân là một vài hậu tố rất phổ biến tình cờ là dương tính giả ở một giá trị $k$ nào đó. Thực tế, các hậu tố này sẽ nằm trong cache sau lần tra đầu tiên.
+  \item \textbf{Một danh sách, một thiết bị.} Mọi số đo trên phần cứng đến từ một mạch ESP32-C3 và một danh sách. Kết quả theo $n$ khác chỉ có từ mô phỏng (mục~\ref{sec:nsweep}).
+  \item \textbf{Độ chính xác của histogram.} Các phân vị có sai số lượng tử khoảng $\pm$6\%, vì thế nhiều phân vị có cùng giá trị như 972,8 hay 1.177,6\usec{}. Giá trị trung bình được tính chính xác từ tổng chu kỳ nên không chịu sai số này.
+  \item \textbf{RTT phía máy khách} bị chi phối bởi mạng WiFi (khoảng 100\msec{}, mất gói khoảng 2,6\% ở cả A và B), nên không dùng để kết luận về thuật toán.
+  \item \textbf{Độ ổn định dài hạn} (chạy 12--24 giờ, phân mảnh heap khi danh sách được cập nhật nhiều lần) chưa được kiểm tra.
+  \item \textbf{Hai giá trị FP trùng nhau trong bảng~\ref{tab:nsweep}.} Ở $n$ = 148.351, FP của $k=2$ và $k=3$ trùng nhau đến 5 chữ số. Mã nguồn dựng bộ lọc riêng cho từng $k$, và hai giá trị lý thuyết (18,68\% và 18,73\%) chênh nhau ít hơn sai số lấy mẫu (khoảng 0,07 điểm phần trăm, $1\sigma$, với 300 nghìn phép thử). Vì vậy đây nhiều khả năng là trùng hợp ngẫu nhiên, nhưng chưa được kiểm chứng bằng cách chạy lại.
+  \item \textbf{Số liệu bên ngoài.} Giá, công suất của các giải pháp khác và tải DNS của hộ gia đình lấy từ tài liệu tham khảo, một phần là ước tính của cộng đồng. Công suất của ESP32-C3 là ước tính, chưa đo trực tiếp.
+\end{enumerate}

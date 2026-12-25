@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" width="720" height="420" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img">
+<rect width="720" height="420" fill="#ffffff"/>
+<text x="64" y="26" font-size="16" font-weight="600" fill="#191919">Clean-domain lookups per second vs k (on-chip, no network)</text>
+<text x="64" y="45" font-size="12" fill="#666666">Model: T(k) = t_bloom(k) + FP(k) * t_flash, t_flash ~ 0.98 ms. Device: 5 x 20,000 random clean hashes per k.</text>
+<line x1="64" x2="570" y1="364.0" y2="364.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="368.0" font-size="11" fill="#666666" text-anchor="end">0</text>
+<line x1="64" x2="570" y1="317.3" y2="317.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="321.3" font-size="11" fill="#666666" text-anchor="end">1,000</text>
+<line x1="64" x2="570" y1="270.7" y2="270.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="274.7" font-size="11" fill="#666666" text-anchor="end">2,000</text>
+<line x1="64" x2="570" y1="224.0" y2="224.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="228.0" font-size="11" fill="#666666" text-anchor="end">3,000</text>
+<line x1="64" x2="570" y1="177.3" y2="177.3" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="181.3" font-size="11" fill="#666666" text-anchor="end">4,000</text>
+<line x1="64" x2="570" y1="130.7" y2="130.7" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="134.7" font-size="11" fill="#666666" text-anchor="end">5,000</text>
+<line x1="64" x2="570" y1="84.0" y2="84.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="56" y="88.0" font-size="11" fill="#666666" text-anchor="end">6,000</text>
+<text x="85.1" y="382" font-size="11" fill="#666666" text-anchor="middle">1</text>
+<text x="127.2" y="382" font-size="11" fill="#666666" text-anchor="middle">2</text>
+<text x="169.4" y="382" font-size="11" fill="#666666" text-anchor="middle">3</text>
+<text x="211.6" y="382" font-size="11" fill="#666666" text-anchor="middle">4</text>
+<text x="253.8" y="382" font-size="11" fill="#666666" text-anchor="middle">5</text>
+<text x="295.9" y="382" font-size="11" fill="#666666" text-anchor="middle">6</text>
+<text x="338.1" y="382" font-size="11" fill="#666666" text-anchor="middle">7</text>
+<text x="380.2" y="382" font-size="11" fill="#666666" text-anchor="middle">8</text>
+<text x="422.4" y="382" font-size="11" fill="#666666" text-anchor="middle">9</text>
+<text x="464.6" y="382" font-size="11" fill="#666666" text-anchor="middle">10</text>
+<text x="506.8" y="382" font-size="11" fill="#666666" text-anchor="middle">11</text>
+<text x="548.9" y="382" font-size="11" fill="#666666" text-anchor="middle">12</text>
+<line x1="64" x2="570" y1="364" y2="364" stroke="#bdbdbd" stroke-width="1"/>
+<text x="317.0" y="406" font-size="12" fill="#666666" text-anchor="middle">hash functions k</text>
+<text transform="translate(16,224.0) rotate(-90)" font-size="12" fill="#666666" text-anchor="middle">lookups / second</text>
+<line x1="127.2" x2="127.2" y1="84" y2="364" stroke="#bdbdbd" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="131.2" y="96" font-size="11" fill="#666666">auto k = 2</text>
+<path d="M85.1,171.9 L127.2,110.6 L169.4,112.8 L211.6,141.0 L253.8,174.5 L295.9,205.3 L338.1,230.5 L380.2,250.3 L422.4,265.3 L464.6,277.0 L506.8,285.7 L548.9,292.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><title>cost model</title></path>
+<g><rect x="122.8" y="114.5" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="127.2" cy="119.0" r="10" fill="transparent"><title>k=2: device 5,249/s (sd 76), model 5,452/s (-3.7%)</title></circle></g>
+<g><rect x="80.6" y="173.1" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="85.1" cy="177.6" r="10" fill="transparent"><title>k=1: device 3,994/s (sd 49), model 4,147/s (-3.7%)</title></circle></g>
+<g><rect x="460.1" y="275.6" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="464.6" cy="280.1" r="10" fill="transparent"><title>k=10: device 1,798/s (sd 11), model 1,854/s (-3.0%)</title></circle></g>
+<g><rect x="164.9" y="115.7" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="169.4" cy="120.2" r="10" fill="transparent"><title>k=3: device 5,224/s (sd 59), model 5,417/s (-3.6%)</title></circle></g>
+<g><rect x="207.1" y="144.4" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="211.6" cy="148.9" r="10" fill="transparent"><title>k=4: device 4,609/s (sd 67), model 4,787/s (-3.7%)</title></circle></g>
+<g><rect x="249.2" y="176.8" width="9.0" height="9.0" rx="1.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/><circle cx="253.8" cy="181.3" r="10" fill="transparent"><title>k=5: device 3,916/s (sd 60), model 4,051/s (-3.3%)</title></circle></g>
+<line x1="64" x2="570" y1="317.8" y2="317.8" stroke="#666666" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="578" y="321.8" font-size="11" fill="#666666">no Bloom: 989/s</text>
+<text x="556.9" y="296.3" font-size="12" font-weight="500" fill="#191919">model</text>
+<line x1="64" x2="82" y1="64" y2="64" stroke="#257de0" stroke-width="2"/>
+<text x="88" y="68" font-size="12" fill="#191919">cost model</text>
+<rect x="178.0" y="59" width="10" height="10" rx="1.5" fill="#f47230"/>
+<text x="194.0" y="68" font-size="12" fill="#191919">ESP32-C3, mean of 5 runs</text>
+<line x1="384.8" x2="402.8" y1="64" y2="64" stroke="#666666" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="408.8" y="68" font-size="12" fill="#191919">no Bloom filter</text>
+</svg>

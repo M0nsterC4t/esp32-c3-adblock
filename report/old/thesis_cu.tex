@@ -1,0 +1,122 @@
+% Báo cáo dùng lớp report chuẩn, không cần file .sty bên ngoài.
+% Biên dịch bằng pdfLaTeX + BibTeX (Overleaf: Compiler = pdfLaTeX):
+%   pdflatex thesis && bibtex thesis && pdflatex thesis && pdflatex thesis
+%
+\documentclass[12pt,a4paper]{report}
+
+% tiếng Việt (pdfLaTeX + gói vntex)
+\usepackage[utf8]{inputenc}
+\usepackage[T5]{fontenc}
+\usepackage[english,vietnamese]{babel}
+
+% bố cục trang
+\usepackage[a4paper, top=2.5cm, bottom=2.5cm, left=3cm, right=2.5cm]{geometry}
+\usepackage{setspace}  % giãn dòng
+\usepackage{etoolbox}  % \AtBeginEnvironment
+\onehalfspacing
+
+% useful packages
+\usepackage{graphicx}  % figures
+\usepackage{gensymb}  % \degree
+\usepackage{siunitx}  % SI units
+\usepackage{tabularx}  % nice single page tables
+\usepackage{longtable}  % tables spanning multiple pages
+\usepackage{booktabs}  % \toprule, \midrule, \bottomrule
+\usepackage{amsmath,amssymb}  % công thức, \checkmark
+\usepackage{textcomp}  % \textmu
+\usepackage{enumitem}  % danh sách gọn
+\usepackage{hyperref}  % URLs
+\hypersetup{unicode=true, colorlinks=true, linkcolor=black, citecolor=blue, urlcolor=blue}
+\usepackage[autostyle, english = american]{csquotes}  % quote orientation
+\MakeOuterQuote{"}
+
+\sisetup{output-decimal-marker={,}}
+\setlist{itemsep=2pt, topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% đơn vị dùng nhiều lần
+\newcommand{\usec}{~\textmu s}
+\newcommand{\msec}{~ms}
+\newcommand{\kk}{\emph{k}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% bảng và hình: giãn dòng đơn cho gọn
+\AtBeginEnvironment{table}{\singlespacing}
+\AtBeginEnvironment{tabularx}{\singlespacing}
+
+% chương không đánh số ở phần đầu (Tóm tắt, Lời cảm ơn), có trong mục lục
+\newcommand{\prefacesection}[1]{%
+  \chapter*{#1}%
+  \phantomsection
+  \addcontentsline{toc}{chapter}{#1}}
+
+% thông tin trang bìa (điền vào đây)
+\newcommand{\reporttitle}{Bộ lọc Bloom làm lớp tiền lọc cho DNS sinkhole\\
+  trên ESP32-C3: lựa chọn tham số và đánh giá thực nghiệm}
+\newcommand{\reportauthor}{Họ và tên tác giả}
+\newcommand{\reportdept}{Tên khoa / bộ môn}
+\newcommand{\reportschool}{Tên trường}
+\newcommand{\reportadviser}{Giảng viên hướng dẫn}
+\newcommand{\reportdate}{Tháng 12 năm 2026}
+
+% use png first, otherwise pdf
+% (useful for faster compile times, for final submission switch order)
+\DeclareGraphicsExtensions{.png,.pdf}
+
+\begin{document}
+
+% ---------- trang bìa ----------
+\begin{titlepage}
+  \centering
+  {\large \MakeUppercase{\reportschool}\par}
+  {\large \reportdept\par}
+  \vspace{3cm}
+  {\LARGE\bfseries \reporttitle\par}
+  \vspace{2cm}
+  {\large BÁO CÁO NGHIÊN CỨU\par}
+  \vfill
+  \begin{tabular}{@{}ll@{}}
+    Tác giả: & \reportauthor \\
+    Giảng viên hướng dẫn: & \reportadviser \\
+  \end{tabular}
+  \vspace{2cm}
+
+  {\large \reportdate\par}
+\end{titlepage}
+
+% ---------- phần đầu: đánh số trang La Mã ----------
+\pagenumbering{roman}
+\setcounter{page}{2}
+\include{preface_abstract}
+\include{preface_acknowledgements}
+
+\tableofcontents
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\cleardoublepage\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+% ---------- nội dung chính: đánh số trang Ả Rập ----------
+\cleardoublepage
+\pagenumbering{arabic}
+\include{ch_intro}
+\include{ch_background}
+\include{ch_design}
+\include{ch_method}
+\include{ch_results}
+\include{ch_discussion}
+\include{ch_conclusion}
+
+\appendix
+\include{app_reproduce}
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{\bibname}
+\bibliographystyle{unsrt}  % can change to fit your field e.g. pnas2009
+\bibliography{references}  % no .bib extension necessary
+
+\end{document}

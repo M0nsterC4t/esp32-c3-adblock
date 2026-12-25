@@ -1,0 +1,25 @@
+\chapter{Giới thiệu}
+\label{ch:intro}
+
+\section{Bài toán}
+\label{sec:problem}
+
+Thiết bị hoạt động như một DNS server cục bộ. Với mỗi truy vấn, firmware kiểm tra tên miền và mọi hậu tố của nó đến mức 2 nhãn. Ví dụ, với \code{a.b.example.com} thiết bị kiểm tra \code{a.b.example.com}, \code{b.example.com} và \code{example.com}. Nếu một trong các tên này nằm trong danh sách chặn, thiết bị trả về địa chỉ sinkhole; nếu không, truy vấn được chuyển tiếp lên upstream.
+
+Danh sách chặn dài hàng trăm nghìn mục nên không vừa RAM của ESP32-C3 (400~KB SRAM, khoảng 125~KB heap trống khi chạy; xem mục~\ref{sec:hw}). Vì vậy danh sách được lưu trên flash dưới dạng mảng băm FNV-1a 40 bit đã sắp xếp, và tra cứu bằng một chỉ mục cấp 1 kết hợp tìm kiếm nhị phân. Mỗi lần tra trên flash mất khoảng 973\usec{} (trung vị).
+
+Tên miền sạch là trường hợp tốn kém nhất: mỗi hậu tố đều phải đọc flash mà không tìm thấy gì. Đây cũng là trường hợp phổ biến nhất trong lưu lượng thực tế.
+
+\section{Đóng góp}
+
+\begin{enumerate}
+  \item Một lớp tiền lọc Bloom 64~KiB trong RAM. Bộ lọc trả lời "chắc chắn không có" mà không cần đọc flash, và chọn \kk{} tự động theo kích thước danh sách.
+  \item Bộ công cụ đo trên thiết bị: bộ đếm chu kỳ CPU, histogram log-tuyến tính theo từng nhánh tra cứu, và các endpoint \code{/bench/*}. Kèm theo là các script tái lập trên máy tính.
+  \item Đánh giá tham số \kk{} và $m$ bằng ba nguồn độc lập: lý thuyết, mô phỏng chính xác đến từng bit và đo trên phần cứng. Có khoảng tin cậy và kiểm định ý nghĩa thống kê.
+  \item Một mô hình chi phí đơn giản dự đoán được thông lượng đo thực.
+  \item Một so sánh có trích dẫn nguồn giữa ESP32-C3 và các giải pháp chặn quảng cáo khác, cùng đánh giá mức độ phù hợp với quy mô hộ gia đình.
+\end{enumerate}
+
+\section{Cấu trúc báo cáo}
+
+Chương~\ref{ch:background} trình bày phần cứng ESP32-C3, so sánh với các giải pháp khác và hiện trạng project. Chương~\ref{ch:design} mô tả thiết kế lớp Bloom. Chương~\ref{ch:method} trình bày phương pháp thực nghiệm. Chương~\ref{ch:results} báo cáo kết quả. Chương~\ref{ch:discussion} thảo luận về lựa chọn tham số, những gì được cải thiện, mức độ phù hợp với hộ gia đình và các hạn chế. Chương~\ref{ch:conclusion} kết luận.

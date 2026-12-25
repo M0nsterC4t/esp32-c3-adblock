@@ -1,0 +1,195 @@
+% ---------- Bloom filter và phương pháp ----------
+
+@article{bloom1970,
+  author  = {Burton H. Bloom},
+  title   = {Space/Time Trade-offs in Hash Coding with Allowable Errors},
+  journal = {Communications of the ACM},
+  volume  = {13},
+  number  = {7},
+  pages   = {422--426},
+  year    = {1970},
+  note    = {doi:10.1145/362686.362692}
+}
+
+@article{kirsch2008,
+  author  = {Adam Kirsch and Michael Mitzenmacher},
+  title   = {Less Hashing, Same Performance: Building a Better {Bloom} Filter},
+  journal = {Random Structures \& Algorithms},
+  volume  = {33},
+  number  = {2},
+  pages   = {187--218},
+  year    = {2008},
+  note    = {Bản hội nghị: ESA 2006, LNCS 4168, doi:10.1007/11841036\_42. \url{https://www.eecs.harvard.edu/~michaelm/postscripts/rsa2008.pdf}}
+}
+
+@article{broder2004,
+  author  = {Andrei Broder and Michael Mitzenmacher},
+  title   = {Network Applications of {Bloom} Filters: A Survey},
+  journal = {Internet Mathematics},
+  volume  = {1},
+  number  = {4},
+  pages   = {485--509},
+  year    = {2004},
+  note    = {doi:10.1080/15427951.2004.10129096}
+}
+
+@inproceedings{lepochat2019,
+  author    = {Victor Le Pochat and Tom Van Goethem and Samaneh Tajalizadehkhoob and Maciej Korczy{\'n}ski and Wouter Joosen},
+  title     = {Tranco: A Research-Oriented Top Sites Ranking Hardened Against Manipulation},
+  booktitle = {Proceedings of the Network and Distributed System Security Symposium (NDSS)},
+  year      = {2019},
+  note      = {\url{https://www.ndss-symposium.org/ndss-paper/tranco-a-research-oriented-top-sites-ranking-hardened-against-manipulation/}}
+}
+
+% ---------- Phần cứng ----------
+
+@misc{espressif_c3,
+  author       = {{Espressif Systems}},
+  title        = {{ESP32-C3} Series Datasheet},
+  howpublished = {\url{https://documentation.espressif.com/esp32-c3_datasheet_en.html}}
+}
+
+@misc{deneyap_power,
+  author       = {{Deneyap Kart}},
+  title        = {Power Consumption -- {ESP32-C3}},
+  howpublished = {\url{https://deneyapkart.org/en/docs/guc-tuketimi-esp32-c3}},
+  note         = {Nguồn thứ cấp, trích bảng dòng tiêu thụ từ datasheet; chưa đối chiếu với bản gốc}
+}
+
+% ---------- Các giải pháp chặn quảng cáo ----------
+
+@misc{pihole_prereq,
+  author       = {{Pi-hole}},
+  title        = {Prerequisites},
+  howpublished = {\url{https://docs.pi-hole.net/main/prerequisites/}}
+}
+
+@misc{pihole_regex,
+  author       = {{Pi-hole}},
+  title        = {{RegEx} Blocking and {FTLDNS} Configuration},
+  howpublished = {\url{https://docs.pi-hole.net/regex/pi-hole/}, \url{https://docs.pi-hole.net/ftldns/configfile/}}
+}
+
+@misc{adguardhome,
+  author       = {{AdGuard Team}},
+  title        = {{AdGuard Home}},
+  howpublished = {\url{https://github.com/AdguardTeam/AdGuardHome}},
+  note         = {Release notes: hỗ trợ DNS-over-HTTPS upstream (v0.91), DHCP tích hợp (v0.92)}
+}
+
+@misc{openwrt_agh,
+  author       = {{OpenWrt Wiki}},
+  title        = {{AdGuard Home}},
+  howpublished = {\url{https://openwrt.org/docs/guide-user/services/dns/adguard-home}}
+}
+
+@misc{nextdns_300k,
+  author       = {{NextDNS Help Center}},
+  title        = {What Happens After 300k Queries?},
+  howpublished = {\url{https://help.nextdns.io/t/p8hmvaw/what-happens-after-300k-queries}}
+}
+
+@misc{toms_zero2w,
+  author       = {{Tom's Hardware}},
+  title        = {Raspberry {Pi} Zero 2 {W} Review: The Long Awaited Sequel},
+  howpublished = {\url{https://www.tomshardware.com/reviews/raspberry-pi-zero-2-w-review}}
+}
+
+@misc{cnx_zero2w,
+  author       = {{CNX Software}},
+  title        = {Raspberry {Pi} Zero 2 {W} Power Consumption},
+  year         = {2021},
+  howpublished = {\url{https://www.cnx-software.com/2021/12/09/raspberry-pi-zero-2-w-power-consumption/}}
+}
+
+@misc{geerling_zero2w,
+  author       = {Jeff Geerling},
+  title        = {Disabling Cores to Reduce the {Pi} Zero 2 {W}'s Power Consumption by Half},
+  year         = {2021},
+  howpublished = {\url{https://www.jeffgeerling.com/blog/2021/disabling-cores-reduce-pi-zero-2-ws-power-consumption-half/}}
+}
+
+@misc{rpi_lowpower,
+  author       = {{Raspberry Pi Ltd}},
+  title        = {Reducing Raspberry {Pi}'s Carbon Footprint with the Right Low-Power Modes},
+  howpublished = {\url{https://www.raspberrypi.com/news/reducing-raspberry-pis-carbon-footprint-with-the-right-low-power-modes/}}
+}
+
+@misc{rpi_price2026,
+  author       = {{Raspberry Pi Ltd}},
+  title        = {More Memory-Driven Price Rises; Price Increases},
+  year         = {2026},
+  howpublished = {\url{https://www.raspberrypi.com/news/more-memory-driven-price-rises/}, \url{https://www.raspberrypi.com/news/price-increases/}}
+}
+
+@misc{s60sc,
+  author       = {s60sc},
+  title        = {{ESP32\_AdBlocker}},
+  howpublished = {\url{https://github.com/s60sc/ESP32_AdBlocker}}
+}
+
+@article{varmarken2020,
+  author  = {Janus Varmarken and Hieu Le and Anastasia Shuba and Athina Markopoulou and Zubair Shafiq},
+  title   = {The {TV} is Smart and Full of Trackers: Measuring Smart {TV} Advertising and Tracking},
+  journal = {Proceedings on Privacy Enhancing Technologies},
+  year    = {2020},
+  note    = {arXiv:1911.03447. \url{https://arxiv.org/abs/1911.03447}}
+}
+
+% ---------- Về project ----------
+
+@misc{toms_c3adblock,
+  author       = {{Tom's Hardware}},
+  title        = {Clever Hacker Fits 537,000 Domains in a Tiny \$5 {ESP32} Ad-Blocking Dongle},
+  howpublished = {\url{https://www.tomshardware.com/networking/clever-hacker-fits-537-000-domains-in-a-tiny-usd5-esp32-ad-blocking-dongle-firmware-uses-only-around-50kb-of-ram-and-can-answer-blocked-lookups-in-10-milliseconds}}
+}
+
+@misc{cnx_c3adblock,
+  author       = {{CNX Software}},
+  title        = {Open-Source {ESP32-C3} {DNS} Ad Blocker Supports up to over 500,000 Domains without {PSRAM}},
+  year         = {2026},
+  howpublished = {\url{https://www.cnx-software.com/2026/10/09/open-source-esp32-c3-dns-ad-blocker-supports-up-to-over-500000-domains-without-psram/}}
+}
+
+% ---------- Dữ liệu ----------
+
+@misc{stevenblack,
+  author       = {Steven Black},
+  title        = {{StevenBlack/hosts}},
+  howpublished = {\url{https://github.com/StevenBlack/hosts}}
+}
+
+@misc{hagezi,
+  author       = {HaGeZi},
+  title        = {{DNS} Blocklists},
+  howpublished = {\url{https://github.com/hagezi/dns-blocklists}}
+}
+
+% ---------- Tải DNS hộ gia đình ----------
+
+@misc{bitdefender2025,
+  author       = {{Bitdefender and NETGEAR}},
+  title        = {2025 {IoT} Security Landscape Report (tóm tắt trên iTWire)},
+  year         = {2025},
+  howpublished = {\url{https://itwire.com/business-it-news/security/new-bitdefender-and-netgear-report-reveals-\%E2\%80\%98rising-threats-across-the-connected-home-landscape\%E2\%80\%99.html}}
+}
+
+@misc{pihole_traffic,
+  author       = {{Pi-hole Discourse}},
+  title        = {How Much Traffic Can {Pi-hole} Handle?},
+  howpublished = {\url{https://discourse.pi-hole.net/t/how-much-traffic-can-pi-hole-handle/3342}},
+  note         = {Ước tính của cộng đồng, không phải nghiên cứu đo đạc}
+}
+
+@misc{pihole_lowblock,
+  author       = {{Pi-hole Discourse}},
+  title        = {{Pi-hole} Working but Low Blocking Percentage},
+  howpublished = {\url{https://discourse.pi-hole.net/t/pi-hole-working-but-low-blocking-percentage/72573}}
+}
+
+@misc{pihole_book,
+  author       = {{Little Bird Electronics}},
+  title        = {The {Pi-hole} Book: Reading and Interpreting Statistics},
+  howpublished = {\url{https://littlebirdelectronics.com.au/books/the-pi-hole-book/reading-and-interpreting-statistics}},
+  note         = {Khoảng tham khảo 10--30\% truy vấn bị chặn, không kèm dữ liệu gốc}
+}

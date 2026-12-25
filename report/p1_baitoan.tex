@@ -1,0 +1,148 @@
+\chapter{Bài toán}
+\label{ch:baitoan}
+
+%=====================================================================
+\section{Bối cảnh và động cơ}
+\label{sec:boicanh}
+
+\paragraph{Vấn đề thực tiễn.} Một trang web hiện nay thường tải thêm hàng chục tài nguyên từ các máy chủ quảng cáo, phân tích hành vi và theo dõi người dùng. Các tài nguyên này làm trang chậm hơn, tốn băng thông và lộ thông tin cá nhân. Tiện ích chặn quảng cáo trên trình duyệt (ví dụ uBlock Origin) chỉ bảo vệ được trình duyệt đã cài nó. TV thông minh, thiết bị IoT và nhiều ứng dụng di động thì không cài được trình chặn~\cite{varmarken2020}.
+
+\paragraph{Chặn quảng cáo ở tầng DNS.} Trước khi tải một tài nguyên, thiết bị phải hỏi DNS địa chỉ IP của tên miền chứa nó. Nếu máy chủ DNS của mạng trả về địa chỉ \code{0.0.0.0} cho các tên miền quảng cáo, thiết bị sẽ không kết nối được tới chúng, và quảng cáo không được tải. Cách làm này bảo vệ \emph{mọi} thiết bị dùng máy chủ DNS đó mà không cần cài gì thêm. Pi-hole và AdGuard Home là hai phần mềm phổ biến theo hướng này, nhưng cần một máy tính chạy Linux như Raspberry Pi~\cite{pihole_prereq,adguardhome}.
+
+\paragraph{AdBlock trên ESP32-C3.} Đề tài xây dựng \textbf{AdBlock}: bộ chặn quảng cáo ở tầng DNS chạy trực tiếp trên vi điều khiển ESP32-C3 (khoảng 2--5~USD, công suất ước tính 0,3--0,45~W, cắm được vào cổng USB của router). AdBlock nhận truy vấn DNS từ các thiết bị trong mạng; tên miền có trong danh sách chặn được trả về \code{0.0.0.0}, các tên miền còn lại được chuyển tiếp lên máy chủ DNS phía trên (upstream) và trả kết quả về cho máy khách. Bảng~\ref{tab:hw} tóm tắt phần cứng.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cấu hình phần cứng ESP32-C3 và tài nguyên đo được khi chạy AdBlock.}
+\label{tab:hw}
+\begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+\toprule
+Thành phần & Thông số & Ý nghĩa với AdBlock \\
+\midrule
+CPU & 1 nhân RISC-V 32 bit, tối đa 160~MHz~\cite{espressif_c3} & WiFi, máy chủ web và DNS dùng chung một nhân. \\
+SRAM & 400~KB, không có PSRAM~\cite{espressif_c3} & Đo được khoảng 125~KB heap trống, khối liền lớn nhất 106--115~KB. \\
+Flash & 4~MB & 2 khe firmware OTA $\times$ 1,31~MB và 1,31~MB LittleFS cho danh sách chặn. \\
+Kết nối & WiFi 802.11 b/g/n 2,4~GHz~\cite{espressif_c3} & Mọi truy vấn DNS đi qua WiFi. \\
+Giá, công suất & 2--5~USD~\cite{toms_c3adblock}; khoảng 84~mA khi thu WiFi~\cite{deneyap_power} & Rẻ nhất và tốn điện ít nhất trong các giải pháp phần cứng (bảng~\ref{tab:sosanh}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{So sánh AdBlock với các giải pháp chặn quảng cáo khác cho mạng gia đình (giá, công suất theo nguồn trích dẫn, đã làm tròn).}
+\label{tab:sosanh}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth} >{\raggedright\arraybackslash}p{0.17\textwidth} >{\raggedright\arraybackslash}p{0.17\textwidth} Y@{}}
+\toprule
+Giải pháp & Chi phí & Công suất & Phạm vi và giới hạn \\
+\midrule
+\textbf{AdBlock (đề tài)} & 2--5~USD~\cite{toms_c3adblock} & 0,3--0,45~W (ước tính) & Mọi thiết bị trỏ DNS vào nó; khoảng 250 nghìn tên miền; không regex, không DoH/DoT \\
+ESP32\_AdBlocker~\cite{s60sc} & khoảng 8~USD & như ESP32 & Cần PSRAM 4--8~MB để giữ danh sách dạng chuỗi trong RAM \\
+Pi-hole / AdGuard Home trên Pi Zero 2~W & 15~USD + thẻ SD, nguồn~\cite{toms_zero2w} & 0,6--2,5~W~\cite{cnx_zero2w,geerling_zero2w} & Hàng triệu tên miền, regex, DHCP, log truy vấn~\cite{pihole_regex}; cần bảo trì hệ điều hành \\
+Pi-hole trên Pi 4/5 & từ 35--60~USD~\cite{rpi_price2026} & 2,6--6,2~W~\cite{rpi_lowpower} & Như trên, chịu tải lớn hơn \\
+DNS đám mây (NextDNS) & miễn phí 300.000 truy vấn/tháng~\cite{nextdns_300k} & 0 & Nhà cung cấp thấy mọi truy vấn; vượt hạn mức thì ngừng lọc \\
+Tiện ích trình duyệt & miễn phí & 0 & Chỉ bảo vệ trình duyệt; ẩn được phần tử trong trang~\cite{varmarken2020} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Động cơ của đề tài.} Ràng buộc gay gắt nhất của ESP32-C3 là RAM. Danh sách 150 nghìn tên miền dạng chuỗi cần khoảng 2,5~MB, gấp khoảng 20 lần heap trống. Vì vậy AdBlock lưu danh sách trên flash dưới dạng băm 40 bit (5 byte mỗi tên miền). Cái giá phải trả là mỗi lần tra phải đọc flash, mất khoảng 1\msec{}. Tên miền \emph{không} bị chặn là trường hợp tốn kém nhất (mỗi hậu tố đều phải đọc flash mà không tìm thấy gì), và cũng là trường hợp phổ biến nhất: khoảng 70--90\% truy vấn của một hộ gia đình~\cite{pihole_book}. Đề tài giải quyết đúng điểm yếu này bằng một cấu trúc dữ liệu xác suất nhỏ trong RAM, bộ lọc Bloom, để trả lời “chắc chắn không bị chặn” mà không cần đọc flash.
+
+\paragraph{Ý nghĩa.} Nếu thành công, AdBlock giữ được ưu điểm về RAM của thiết kế băm trên flash (không cần PSRAM, phần cứng rẻ nhất) mà phần lớn không còn phải trả giá bằng tốc độ tra cứu. CPU đơn nhân bớt thời gian bận tra danh sách, nên dashboard, OTA và các truy vấn dồn dập cũng được phục vụ tốt hơn.
+
+%=====================================================================
+\section{Phát biểu bài toán}
+\label{sec:phatbieu}
+
+\paragraph{Bài toán chặn.} Cho danh sách chặn $S$ gồm $n$ tên miền. Với tên miền $d$ gồm các nhãn $\ell_1.\ell_2.\cdots.\ell_t$, gọi $\operatorname{suf}(d)$ là tập các hậu tố có ít nhất hai nhãn:
+\[
+  \operatorname{suf}(d) = \{\, \ell_i.\ell_{i+1}.\cdots.\ell_t \;:\; 1 \le i \le t-1 \,\}.
+\]
+Ví dụ $\operatorname{suf}(\code{a.b.example.com}) = \{\code{a.b.example.com}, \code{b.example.com}, \code{example.com}\}$. Một tên miền bị chặn nếu chính nó hoặc một tên miền cha của nó nằm trong $S$.
+
+\begin{itemize}
+  \item \textbf{Đầu vào:} một truy vấn DNS chứa tên miền $d$; danh sách $S$ (cố định giữa hai lần cập nhật).
+  \item \textbf{Đầu ra:}
+  \begin{itemize}
+    \item \textbf{CHẶN}, trả lời \code{0.0.0.0}, nếu $\exists\, s \in \operatorname{suf}(d) : s \in S$;
+    \item \textbf{CHO QUA}, chuyển tiếp truy vấn lên upstream và trả kết quả thật về máy khách, trong trường hợp ngược lại.
+  \end{itemize}
+\end{itemize}
+
+\paragraph{Bài toán con về cấu trúc dữ liệu.} Thay $S$ bằng tập băm $H = \{h(s) : s \in S\}$, với $h$ là FNV-1a cắt còn 40 bit. Cần một cấu trúc dữ liệu trả lời truy vấn thành viên “$x \in H$?” sao cho:
+\begin{enumerate}
+  \item \textbf{Chính xác tuyệt đối về phía chặn:} không có âm tính giả. Mọi $x \in H$ phải được nhận ra, nếu không quảng cáo sẽ lọt qua.
+  \item \textbf{Vừa bộ nhớ:} toàn bộ $H$ nằm trên flash; phần trong RAM không vượt quá ngân sách heap (mục~\ref{sec:rangbuoc}).
+  \item \textbf{Nhanh trong trường hợp phổ biến:} cực tiểu hoá kỳ vọng số lần đọc flash cho mỗi truy vấn, đặc biệt với $x \notin H$.
+\end{enumerate}
+Lớp lọc trong RAM được phép trả lời sai theo một chiều (“có thể có” khi thực ra không có, gọi là \emph{dương tính giả}, FP). Mọi câu trả lời “có thể có” được xác nhận lại trên flash, nên FP chỉ làm chậm chứ không làm sai kết quả chặn.
+
+%=====================================================================
+\section{Các giả định}
+\label{sec:giadinh}
+
+\begin{enumerate}
+  \item \textbf{Hàm băm phân bố đều.} Giá trị FNV-1a 40 bit của các tên miền khác nhau được coi như ngẫu nhiên đều và độc lập. Giả định này được kiểm chứng bằng thực nghiệm ở Phần~\ref{ch:chuongtrinh}: FP trên tên miền thật khớp FP lý thuyết.
+  \item \textbf{Trùng băm không đáng kể.} Với $n$ = 148.351, số cặp tên miền trùng băm kỳ vọng theo bài toán ngày sinh là $n^2/2^{41} \approx 0{,}01$; thực tế đếm được 0 cặp. Một cặp trùng chỉ gây chặn nhầm đúng một tên miền.
+  \item \textbf{Danh sách tĩnh giữa hai lần cập nhật.} $S$ chỉ thay đổi khi nạp danh sách mới; khi đó mọi cấu trúc phụ trong RAM được dựng lại.
+  \item \textbf{So khớp chính xác theo tên miền và hậu tố.} Không xét luật regex, wildcard hay luật ẩn phần tử trên trang.
+  \item \textbf{Máy khách thực sự dùng AdBlock làm DNS.} Truy vấn không đi vòng qua DNS khác (DNS phụ, DNS-over-HTTPS của trình duyệt, DNS IPv6).
+  \item \textbf{Phần lớn truy vấn là tên miền không bị chặn} (khoảng 70--90\%~\cite{pihole_book}). Đây là trường hợp cần tối ưu.
+  \item \textbf{Truy vấn được xử lý tuần tự} trên một nhân CPU.
+\end{enumerate}
+
+%=====================================================================
+\section{Ràng buộc và điều kiện}
+\label{sec:rangbuoc}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Ràng buộc của bài toán trên ESP32-C3.}
+\label{tab:rangbuoc}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.2\textwidth} Y@{}}
+\toprule
+Loại & Ràng buộc \\
+\midrule
+Bộ nhớ RAM & Heap trống khoảng 125~KB (khối liền lớn nhất 106--115~KB), nên bộ lọc tối đa 64~KiB. \\
+Bộ nhớ flash & LittleFS 1,31~MB, 5 byte/tên miền: tối đa khoảng 250 nghìn tên miền. \\
+Dữ liệu & 148.351 tên miền khi thực nghiệm, 168.776 khi chạy thực tế; tham số phải tự thích nghi theo $n$. \\
+Thời gian & Một lần đọc flash khoảng 973\usec{}; dựng lại bộ lọc dưới 1~s. \\
+Tính đúng & Không có âm tính giả; dựng bộ lọc lỗi thì tra thẳng flash. \\
+Điều kiện thực tế & WiFi mất gói khoảng 2,6\%; chỉ DNS qua IPv4; trình duyệt cần tắt DNS-over-HTTPS. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=====================================================================
+\section{Ví dụ đầu vào, đầu ra và giải thích}
+\label{sec:vidu}
+
+Ví dụ dưới đây được tính bằng chính thuật toán của firmware (mục~\ref{sec:ctdl-chinh}) với danh sách thực nghiệm: $n$ = 148.351 tên miền, bộ lọc $m = 2^{19}$ bit (64~KiB), $k = 2$ hàm băm. Sau khi dựng, 43,2\% số bit của bộ lọc bằng 1. “Vị trí bit” là hai chỉ số $(a, a+b) \bmod m$ sinh từ băm 40 bit (mục~\ref{sec:bamkep}).
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\caption{Ba truy vấn ví dụ đi qua bộ lọc Bloom và bảng băm trên flash.}
+\label{tab:vidu}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.26\textwidth} >{\raggedright\arraybackslash}p{0.17\textwidth} c c Y@{}}
+\toprule
+Đầu vào (hậu tố được tra) & Vị trí bit & Bit & Bloom & Kết quả \\
+\midrule
+1. \code{securepubads.g.}\newline\hspace*{1em}\code{doubleclick.net}\newline\hspace*{1em}\textit{(quảng cáo Google)} & 15.441; 494.430 & 1, 1 & có thể có & Đọc flash: \textbf{có}. Dừng, trả \code{0.0.0.0}. \\
+\midrule
+2. \code{github.com} & 148.397; 60.498 & 0, 0 & \textbf{không} & Không đọc flash. Chuyển tiếp lên upstream. \\
+\midrule
+3. \code{amazonaws.com}\newline\hspace*{1em}\textit{(dương tính giả)} & 243.684; 147.067 & 1, 1 & có thể có & Đọc flash: \textbf{không có}. Chuyển tiếp lên upstream. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Giải thích.}
+\begin{itemize}
+  \item \textbf{Đầu vào 1} (bị chặn): cả hai bit đều bằng 1 nên Bloom trả lời “có thể có”. Bảng băm trên flash xác nhận băm \code{0xdb5d4c0988} có trong danh sách, nên AdBlock trả về \code{0.0.0.0} ngay ở hậu tố đầu tiên. Tốn 1 lần đọc flash, giống hệt khi không có Bloom.
+  \item \textbf{Đầu vào 2} (không bị chặn, trường hợp phổ biến): có một bit bằng 0 nên Bloom trả lời \emph{chắc chắn} không có, vì mọi phần tử đã thêm vào bộ lọc đều bật cả $k$ bit của nó. AdBlock chuyển tiếp truy vấn mà không đọc flash: tốn khoảng 0,7\usec{} thay vì khoảng 1\msec{}.
+  \item \textbf{Đầu vào 3} (dương tính giả): hai bit của \code{amazonaws.com} tình cờ đã được các tên miền khác bật. Bloom trả lời “có thể có”, flash trả lời “không có”, nên truy vấn vẫn được chuyển tiếp đúng. FP chỉ tốn thêm một lần đọc flash chứ không làm sai kết quả. Với tham số này, khoảng 18,7\% tên miền không bị chặn rơi vào trường hợp này (Phần~\ref{ch:chuongtrinh}).
+\end{itemize}

@@ -1,0 +1,16 @@
+\chuongkhongso{Tóm tắt}
+
+Báo cáo trình bày \textbf{AdBlock}, một bộ chặn quảng cáo ở tầng DNS chạy trên vi điều khiển ESP32-C3 giá khoảng 2~USD, không có PSRAM. Mọi thiết bị trong mạng gia đình trỏ DNS vào AdBlock đều được chặn quảng cáo và tracker, kể cả TV thông minh hay thiết bị IoT không cài được trình chặn.
+
+Vì RAM chỉ còn khoảng 125~KB trống, danh sách chặn (khoảng 150 nghìn tên miền) được lưu trên flash dưới dạng mảng băm FNV-1a 40 bit đã sắp xếp, tra bằng chỉ mục thưa trong RAM cộng một lần đọc flash. Mỗi lần tra một tên miền \emph{không} bị chặn tốn khoảng 1\msec{} đọc flash, trong khi 70--90\% truy vấn của một hộ gia đình là loại này~\cite{pihole_book}. Nhóm đề xuất đặt thêm một \textbf{bộ lọc Bloom}~\cite{bloom1970} 64~KiB trong RAM trước bảng băm trên flash. Bộ lọc dùng băm kép (double hashing~\cite{kirsch2008}) dựa trên splitmix64 và tự chọn số hàm băm $k$ theo kích thước danh sách.
+
+Đánh giá dùng ba nguồn độc lập: lý thuyết, mô phỏng chính xác đến từng bit, và đo trên thiết bị thật (5 lần lặp cho mỗi cấu hình, danh sách 148.351 tên miền), cùng một đợt kiểm thử thực tế trên bốn trang kiểm tra trình chặn quảng cáo. Kết quả chính:
+
+\begin{itemize}
+  \item \textbf{Thông lượng} tra tên miền không bị chặn tăng từ 989 lên 5.249 lần/s ($\times$5,3); \textbf{81\%} số lần đọc flash được loại bỏ.
+  \item \textbf{Thời gian tra} trung bình của một truy vấn DNS không bị chặn giảm từ 1.226\usec{} xuống 238\usec{}.
+  \item \textbf{Không có âm tính giả:} 148.351/148.351 tên miền trong danh sách đều bị chặn ở mọi cấu hình.
+  \item \textbf{Tỉ lệ dương tính giả} đo trên thiết bị khớp lý thuyết và mô phỏng ở cả sáu giá trị $k$ đã thử; $k=2$ là tối ưu, đúng với công thức $k=\operatorname{round}\big((m/n)\ln 2\big)$.
+  \item \textbf{Chi phí:} khoảng 70~KB heap và 388\msec{} dựng bộ lọc mỗi lần nạp danh sách.
+  \item \textbf{Kiểm thử thực tế:} AdBlock chặn 87--94\% tên miền quảng cáo/tracker mà bốn trang kiểm tra sử dụng khi truy vấn trực tiếp.
+\end{itemize}

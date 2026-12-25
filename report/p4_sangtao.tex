@@ -1,0 +1,43 @@
+\chapter{Tính sáng tạo của giải pháp}
+\label{ch:sangtao}
+
+\section{Kết hợp hai cấu trúc dữ liệu theo tầng bộ nhớ}
+
+Điểm mới cốt lõi là ghép một cấu trúc \emph{chính xác nhưng chậm} (mảng băm đã sắp xếp trên flash) với một cấu trúc \emph{xác suất nhưng nhanh} (bộ lọc Bloom trong RAM), sao cho mỗi cấu trúc bù đúng điểm yếu của cấu trúc kia:
+\begin{itemize}
+  \item Bloom một mình không đủ: với 64~KiB, FP khoảng 18,7\%. Nếu dùng Bloom làm danh sách chặn duy nhất, gần 1/5 tên miền sạch sẽ bị chặn nhầm. Muốn FP khoảng $10^{-6}$ cần hơn 500~KiB RAM, vượt xa ESP32-C3.
+  \item Bảng băm trên flash một mình thì chính xác nhưng mỗi lần tra tốn khoảng 1\msec{}.
+  \item Ghép lại, kết quả chặn vẫn \textbf{chính xác tuyệt đối} như bảng băm (âm tính giả bằng 0, FP của Bloom được flash sửa), trong khi 81\% truy vấn sạch chỉ tốn chi phí của Bloom (khoảng 0,7\usec{}).
+\end{itemize}
+Nhờ đó một vi điều khiển 2~USD không có PSRAM đạt thời gian tra trung vị 36,8\usec{} cho một truy vấn DNS sạch, cùng cỡ với ESP32\_AdBlocker cần 8~MB PSRAM (dưới 50--100\usec{} theo tác giả công bố~\cite{s60sc}; hai bên đo bằng phương pháp khác nhau nên chỉ so sánh được cỡ độ lớn).
+
+\section{Bộ lọc khoá theo băm đã lưu, dựng ngay trên thiết bị}
+
+Bộ lọc không băm lại xâu tên miền mà lấy chính băm 40 bit đã có trong \code{blocklist.bin} làm khoá, rồi trộn bằng splitmix64 để sinh hai giá trị cho băm kép. Hệ quả:
+\begin{itemize}
+  \item \textbf{Không cần thêm file, không sửa định dạng danh sách, không sửa công cụ dựng danh sách.} Danh sách cũ, danh sách tải tự động hay danh sách người dùng tự dựng đều dùng được ngay.
+  \item Bộ lọc được dựng bằng \textbf{một lần đọc tuần tự} file trên flash (388\msec{} cho 148 nghìn tên miền) mỗi lần khởi động hoặc cập nhật.
+  \item Mỗi lần tra chỉ cần một phép trộn 64 bit và $k$ phép đọc bit, không phải băm lại xâu.
+\end{itemize}
+
+\section{Tự thích nghi tham số và an toàn khi lỗi}
+
+\begin{itemize}
+  \item \textbf{$k$ được tính lúc chạy} theo kích thước danh sách thực tế, thay vì cố định khi biên dịch. Thực nghiệm (bảng~\ref{tab:nsweep}) cho thấy cách này trùng $k$ tốt nhất ở 6/8 kích thước, trong khi cố định $k=2$ có thể làm FP tăng 5 lần với danh sách nhỏ.
+  \item \textbf{Không bao giờ để lọt quảng cáo do lỗi dựng bộ lọc:} bộ lọc chỉ được bật sau khi đã thêm đủ $n$ băm. Nếu thiếu RAM hoặc đọc file thiếu, bộ lọc tự tắt và mọi phép tra đi thẳng xuống flash. Thiết bị chậm hơn nhưng vẫn chặn đúng.
+  \item \textbf{Cache chỉ giữ kết quả đọc flash.} Câu trả lời “không” của Bloom đã rẻ, nên không chiếm chỗ trong cache; 256 ô cache dành cho đúng những tên miền mà Bloom không loại được.
+\end{itemize}
+
+\section{Phương pháp đánh giá ba nguồn độc lập}
+
+Mỗi kết luận về tham số được kiểm chứng bằng ba nguồn độc lập: công thức lý thuyết, mô phỏng chính xác đến từng bit (khớp với firmware, chạy trên khoảng một triệu tên miền thật), và số đo trên phần cứng có khoảng tin cậy 95\% cùng kiểm định ý nghĩa thống kê. Nhóm cũng xây dựng bộ công cụ đo ngay trên thiết bị: bộ đếm chu kỳ CPU, histogram log-tuyến tính theo từng nhánh tra cứu, các endpoint \code{/bench/*} chỉ có trong bản đo, và một mô hình chi phí $T(k) = t_\text{bloom}(k) + \text{FP}(k)\,t_\text{flash}$ dự đoán thông lượng với sai lệch hệ thống ổn định 3--4\%.
+
+\section{Hướng phát triển}
+
+\begin{itemize}
+  \item \textbf{Cache câu trả lời DNS và chuyển tiếp không chặn:} sau cải tiến, tra danh sách chỉ còn khoảng 3\% thời gian xử lý một truy vấn được chuyển tiếp; phần lớn thời gian còn lại là chờ upstream, nên đây là nút thắt cổ chai mới.
+  \item \textbf{File luật bổ sung} cho các tracker an toàn mà danh sách nguồn còn thiếu (mục~\ref{sec:thucte}).
+  \item \textbf{Nén bảng trên flash} (Golomb-Rice hoặc binary fuse filter) để chứa nhiều tên miền hơn trên cùng dung lượng.
+  \item \textbf{Bộ lọc lớn hơn} trên phần cứng có PSRAM: 128~KiB đã đưa FP xuống khoảng 3\%.
+  \item Đo tải đồng thời, phát lại log truy vấn thật, chạy dài ngày và đo công suất trực tiếp.
+\end{itemize}

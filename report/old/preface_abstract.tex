@@ -1,0 +1,19 @@
+\prefacesection{Tóm tắt}
+
+Thiết bị chặn quảng cáo ESP32-C3 lưu danh sách chặn dưới dạng bảng băm 40 bit đã sắp xếp trên flash (LittleFS). Mỗi lần tra một tên miền không có trong danh sách phải đọc flash, tốn khoảng 1\msec{}. Phần lớn truy vấn DNS của một hộ gia đình (khoảng 70--90\%~\cite{pihole_book}) là tên miền "sạch", nên chi phí này lặp lại ở đa số truy vấn. Báo cáo đề xuất đặt thêm một bộ lọc Bloom~\cite{bloom1970} 64~KiB trong RAM trước bảng tra trên flash. Bộ lọc dùng băm kép (double hashing~\cite{kirsch2008}) dựa trên splitmix64, và số hàm băm \kk{} được chọn tự động bằng công thức tối ưu cổ điển.
+
+Thực nghiệm dùng một danh sách chặn 148.351 tên miền, đo trên thiết bị thật (5 lần lặp cho mỗi cấu hình) và trên mô phỏng chính xác đến từng bit với khoảng một triệu tên miền thật (Tranco~\cite{lepochat2019}). Kết quả chính:
+
+\begin{itemize}
+  \item \textbf{Thông lượng:} lớp Bloom tăng số lần tra tên miền sạch từ 989 lên 5.249 lần/s ($\times$5,3).
+  \item \textbf{Độ trễ:} thời gian tra trung bình của một truy vấn DNS sạch giảm từ 1.226\usec{} xuống 238\usec{}.
+  \item \textbf{Đọc flash:} 81\% số lần đọc flash được loại bỏ.
+  \item \textbf{Không có âm tính giả:} 148.351/148.351 tên miền trong danh sách đều được nhận ra ở mọi cấu hình.
+  \item \textbf{Chi phí:} khoảng 70~KB RAM heap.
+  \item \textbf{Tỉ lệ dương tính giả (FP)} đo trên thiết bị khớp lý thuyết và mô phỏng ở cả sáu giá trị \kk{} đã thử (1, 2, 3, 4, 5, 10). Giá trị mô phỏng luôn nằm trong khoảng tin cậy 95\% của số đo.
+  \item \textbf{Mô hình chi phí} dự đoán thông lượng với sai lệch hệ thống ổn định 3--4\%.
+  \item \textbf{Lựa chọn tham số:} $k=2$ cho FP thấp nhất (18,6\%) với ít thao tác nhất. $m = 64$~KiB là kích thước lũy thừa của 2 lớn nhất còn vừa bộ nhớ heap liền khối.
+  \item \textbf{Nút thắt cổ chai chuyển sang chỗ khác:} sau cải tiến, tra danh sách chỉ còn khoảng 3\% thời gian xử lý một truy vấn được phép, so với khoảng 15\% trước đó. Phần lớn thời gian còn lại là chờ upstream.
+\end{itemize}
+
+Báo cáo cũng so sánh ESP32-C3 với các giải pháp chặn quảng cáo khác (Pi-hole, AdGuard Home, DNS đám mây, tiện ích trình duyệt) và đối chiếu năng lực đo được với tải DNS điển hình của một hộ gia đình. Thiết bị phù hợp làm bộ chặn tối giản, chi phí thấp cho hộ gia đình. Bloom filter khắc phục điểm yếu về hiệu năng tra cứu, nhưng không thay đổi các giới hạn về tính năng.

@@ -1,0 +1,27 @@
+\chapter{Kết luận}
+\label{ch:conclusion}
+
+Thêm một bộ lọc Bloom 64~KiB với $k$ tự động trước bảng tra trên flash:
+\begin{itemize}
+  \item tăng thông lượng tra tên miền sạch khoảng \textbf{5,3 lần};
+  \item giảm \textbf{81\%} số lần đọc flash;
+  \item giảm thời gian tra trung bình của truy vấn DNS sạch từ \textbf{1,23\msec{} xuống 0,24\msec{}};
+  \item \textbf{không} làm lọt tên miền nào cần chặn;
+  \item \textbf{không} làm chậm trường hợp tên miền bị chặn.
+\end{itemize}
+
+Tham số $k=2$ được chọn bằng công thức $k = \operatorname{round}\big((m/n)\ln 2\big)$. Lựa chọn này được xác nhận bởi lý thuyết, bởi mô phỏng trên khoảng một triệu tên miền thật, và bởi số đo trên phần cứng với khoảng tin cậy 95\%. Kích thước $m$ = 64~KiB là lựa chọn lớn nhất mà bộ nhớ heap liền khối của ESP32-C3 cho phép. Mô hình chi phí $T(k) = t_\text{bloom}(k) + \text{FP}(k)\,t_\text{flash}$ dự đoán được thông lượng với sai lệch hệ thống 3--4\%, và cho thấy FP chứ không phải chi phí tính băm là yếu tố quyết định hiệu năng.
+
+Ở quy mô hộ gia đình (khoảng 22 thiết bị, tới khoảng 100.000 truy vấn mỗi ngày), tải trung bình chỉ chiếm khoảng 1\% năng lực xử lý tuần tự của thiết bị. Khoảng 70--90\% truy vấn là tên miền sạch, đúng trường hợp Bloom tăng tốc. Thiết bị vì vậy phù hợp làm bộ chặn quảng cáo cho hộ gia đình, nhưng không phù hợp với văn phòng hay mạng lớn (mục~\ref{sec:household}).
+
+Sau cải tiến, tra danh sách không còn là nút thắt cổ chai: nó chỉ chiếm khoảng 3\% thời gian xử lý một truy vấn được phép. So với các giải pháp khác, project vẫn là bộ chặn tối giản chi phí thấp nhất (khoảng 2--5~USD, khoảng 0,3--0,45~W). Bloom filter thu hẹp khoảng cách về hiệu năng tra cứu với các giải pháp giữ danh sách trong RAM, nhưng không bù được các tính năng còn thiếu như DoH/DoT, IPv6 hay cache câu trả lời DNS.
+
+\section*{Hướng tiếp theo}
+\begin{itemize}
+  \item Cache câu trả lời DNS và chuyển tiếp không chặn, vì đây là nút thắt cổ chai mới.
+  \item Phát lại log truy vấn thật của một hộ gia đình.
+  \item Đo tải đồng thời.
+  \item Chạy dài 12--24 giờ để kiểm tra độ ổn định.
+  \item Đo trực tiếp công suất tiêu thụ của thiết bị.
+  \item Thử bộ lọc lớn hơn trên phần cứng có PSRAM.
+\end{itemize}

@@ -1,0 +1,54 @@
+\chapter{Tái lập thực nghiệm}
+\label{app:taolap}
+
+\section{Các bước chạy lại}
+
+\begin{verbatim}
+# 1. Dung danh sach chan va tap du lieu (seed 42)
+python tools/build_blocklist.py data/blocklist.bin
+python tools/make_bench_datasets.py results/datasets
+
+# 2. Nap firmware (A hoac B) va danh sach chan
+pio run -e c3_bench_nobloom -t upload        # A: khong Bloom
+pio run -e c3_bench -t upload                # B: k tu dong
+PLATFORMIO_BUILD_FLAGS="-DBLOOM_K=3" pio run -e c3_bench -t upload
+curl -u "$C3_WEB_USER:$C3_WEB_PASS" -H "X-Requested-With: c3-adblock" \
+     -F file=@data/blocklist.bin http://<ip>/upload
+
+# 3. Do tren thiet bi
+python tools/bench_device.py --host <ip> --label B_bloom all \
+       --domains results/datasets/clean.txt
+python tools/bench_device.py --host <ip> --label B_bloom allpos
+
+# 4. Phan tich, mo phong, bieu do
+python tools/bench_report.py --md
+python tools/bloom_analysis.py results/datasets/blocklist.bin \
+       --tranco results/datasets/tranco.zip
+python tools/bench_figures.py
+\end{verbatim}
+
+\section{Danh mục tệp}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các tệp mã nguồn và dữ liệu liên quan.}
+\label{tab:files}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.42\textwidth} Y@{}}
+\toprule
+Tệp & Nội dung \\
+\midrule
+\code{src/bloom.h}, \code{src/bloom.cpp} & Bộ lọc Bloom: cấu hình, dựng, tra \\
+\code{src/bench.h}, \code{src/bench.cpp} & Histogram chu kỳ CPU, macro \code{BENCH\_T0} / \code{BENCH\_ADD} \\
+\code{src/main.cpp} & Tích hợp lớp Bloom; endpoint \code{/stats.json}, \code{/bench.json}, \code{/bench/reset}, \code{/bench/run} \\
+\code{platformio.ini} & Môi trường \code{c3}, \code{c3\_bench}, \code{c3\_bench\_nobloom}, \code{esp8266}, \code{esp32dev} \\
+\code{tools/build\_blocklist.py} & Dựng \code{blocklist.bin} từ các danh sách nguồn \\
+\code{tools/bench\_device.py} & Chạy phép đo trên thiết bị, ghi CSV \\
+\code{tools/bench\_report.py} & Tổng hợp trung vị theo cấu hình \\
+\code{tools/bloom\_analysis.py} & Mô phỏng, quét $k$, $m$, $n$; khoảng tin cậy; kiểm định; mô hình chi phí \\
+\code{tools/bench\_figures.py} & Sinh các biểu đồ \\
+\code{results/bench.csv}, \code{results/allpos.csv} & Dữ liệu thô từ thiết bị \\
+\code{results/analysis/*.csv} & Bảng phân tích \\
+\bottomrule
+\end{tabularx}
+\end{table}
