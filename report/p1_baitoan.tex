@@ -21,7 +21,7 @@
 Thành phần & Thông số & Ý nghĩa với AdBlock \\
 \midrule
 CPU & 1 nhân RISC-V 32 bit, tối đa 160~MHz~\cite{espressif_c3} & WiFi, máy chủ web và DNS dùng chung một nhân. \\
-SRAM & 400~KB, không có PSRAM~\cite{espressif_c3} & Đo được khoảng 125~KB heap trống, khối liền lớn nhất 106--115~KB. \\
+SRAM & 400~KB, không có PSRAM~\cite{espressif_c3} & Đo được khoảng 125~KB heap trống, khối liền lớn nhất 102--115~KB. \\
 Flash & 4~MB & 2 khe firmware OTA $\times$ 1,31~MB và 1,31~MB LittleFS cho danh sách chặn. \\
 Kết nối & WiFi 802.11 b/g/n 2,4~GHz~\cite{espressif_c3} & Mọi truy vấn DNS đi qua WiFi. \\
 Giá, công suất & 2--5~USD~\cite{toms_c3adblock}; khoảng 84~mA khi thu WiFi~\cite{deneyap_power} & Rẻ nhất và tốn điện ít nhất trong các giải pháp phần cứng (bảng~\ref{tab:sosanh}). \\
@@ -106,7 +106,7 @@ Lớp lọc trong RAM được phép trả lời sai theo một chiều (“có 
 \toprule
 Loại & Ràng buộc \\
 \midrule
-Bộ nhớ RAM & Heap trống khoảng 125~KB (khối liền lớn nhất 106--115~KB), nên bộ lọc tối đa 64~KiB. \\
+Bộ nhớ RAM & Heap trống khoảng 125~KB (khối liền lớn nhất 102--115~KB), nên bộ lọc tối đa 64~KiB. \\
 Bộ nhớ flash & LittleFS 1,31~MB, 5 byte/tên miền: tối đa khoảng 250 nghìn tên miền. \\
 Dữ liệu & 148.351 tên miền khi thực nghiệm, 168.776 khi chạy thực tế; tham số phải tự thích nghi theo $n$. \\
 Thời gian & Một lần đọc flash khoảng 973\usec{}; dựng lại bộ lọc dưới 1~s. \\

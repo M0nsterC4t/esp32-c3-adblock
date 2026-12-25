@@ -105,7 +105,7 @@ S-neg & \code{/bench/run?mode=neg}: 20.000 băm ngẫu nhiên, seed 1--5 & FP v�
 S-pos & \code{mode=pos}: lấy mẫu từ chính danh sách & Bloom không làm chậm trường hợp bị chặn \\
 ALLPOS & \code{mode=allpos}: duyệt toàn bộ 148.351 băm & Không có âm tính giả \\
 DNS & Truy vấn UDP thật từ máy tính qua WiFi, \code{clean.txt} và \code{blocked.txt} & Hiệu quả trong luồng DNS thật \\
-SIM & Mô phỏng (numpy), khớp từng bit với firmware & Quét $k$ = 1--12, $m$ = 16--256~KiB, $n$ = 25--370 nghìn \\
+SIM & Mô phỏng (numpy), khớp từng bit với firmware & Quét $k$ = 1--12, $m$ = 4--256~KiB, $n$ = 25--370 nghìn \\
 WEB & Truy vấn trực tiếp AdBlock và mở 4 trang kiểm tra trên trình duyệt & Hiệu quả chặn quảng cáo thực tế \\
 \bottomrule
 \end{tabularx}
@@ -298,6 +298,8 @@ Công thức tự chọn $k$ trùng với $k$ tốt nhất đo được ở 6/8 
 \toprule
 $m$ & Bit/tên miền & $k$ & FP & Đọc flash tránh được & Thông lượng dự đoán \\
 \midrule
+4~KiB & 0,22 & 1 & 98,9\% & 1\% & 1.029/s \\
+8~KiB & 0,44 & 1 & 89,6\% & 10\% & 1.136/s \\
 16~KiB & 0,88 & 1 & 67,8\% & 32\% & 1.501/s \\
 32~KiB & 1,77 & 1 & 43,2\% & 57\% & 2.353/s \\
 \textbf{64~KiB} & \textbf{3,53} & \textbf{2} & \textbf{18,7\%} & \textbf{81\%} & \textbf{5.429/s} \\
@@ -309,12 +311,41 @@ $m$ & Bit/tên miền & $k$ & FP & Đọc flash tránh được & Thông lượn
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=\textwidth]{figures/fp_vs_m}
-\caption{FP theo kích thước bộ lọc $m$.}
+\begin{tikzpicture}
+  \begin{axis}[
+      width=\textwidth, height=7.5cm,
+      xmode=log, log basis x=2, xmin=3, xmax=340,
+      ymin=0, ymax=112, ytick={0,20,40,60,80,100},
+      xtick={4,8,16,32,64,128,256},
+      xticklabels={4\\[-1mm]{\scriptsize $k$=1}, 8\\[-1mm]{\scriptsize $k$=1}, 16\\[-1mm]{\scriptsize $k$=1},
+                   32\\[-1mm]{\scriptsize $k$=1}, \textbf{64}\\[-1mm]{\scriptsize $k$=2},
+                   128\\[-1mm]{\scriptsize $k$=5}, 256\\[-1mm]{\scriptsize $k$=8}},
+      xticklabel style={align=center, font=\small},
+      yticklabel style={font=\small},
+      yticklabel={\pgfmathprintnumber{\tick}\%},
+      xlabel={Kích thước bộ lọc $m$ (KiB), $k$ tự chọn},
+      ylabel={Tỉ lệ dương tính giả},
+      label style={font=\small},
+      ymajorgrids, grid style={gray!25},
+      axis line style={gray!60}, tick style={draw=none},
+      clip=false]
+    \fill[red!8] (axis cs:112,0) rectangle (axis cs:340,112);
+    \node[font=\footnotesize, text=red!70!black, align=center, anchor=north] at (axis cs:195,110) {vượt RAM\\ESP32-C3};
+    \draw[dashed, gray] (axis cs:64,0) -- (axis cs:64,112);
+    \node[font=\footnotesize, anchor=north east] at (axis cs:64,110) {firmware};
+    \addplot[very thick, color=blue!70!black, mark=*, mark size=2.2pt,
+        nodes near coords={\pgfmathprintnumber[fixed, precision=1, use comma]{\pgfplotspointmeta}\%},
+        nodes near coords style={font=\footnotesize, anchor=south west, inner sep=2pt},
+        point meta=explicit]
+      coordinates {(4,98.9)[98.9] (8,89.6)[89.6] (16,67.8)[67.8] (32,43.2)[43.2]
+                   (64,18.7)[18.7] (128,3.35)[3.35] (256,0.12)[0.12]};
+  \end{axis}
+\end{tikzpicture}
+\caption{FP theo kích thước bộ lọc $m$ (mô phỏng, $n$ = 148.351, $k$ tự chọn ghi dưới mỗi mốc). Vùng tô đỏ: lớn hơn khối heap liền lớn nhất đo được (114.676~B), không cấp phát được.}
 \label{fig:fpm}
 \end{figure}
 
-FP giảm theo hàm mũ khi $m$ tăng, đúng dạng $0{,}6185^{m/n}$ của~\eqref{eq:kopt}. Bộ lọc 128~KiB sẽ đưa FP xuống 3,35\%, nhưng không cấp phát được vì khối heap liền lớn nhất chỉ 106--115~KB. Vì vậy 64~KiB là lựa chọn lớn nhất khả thi trên ESP32-C3 không có PSRAM.
+FP giảm theo hàm mũ khi $m$ tăng, đúng dạng $0{,}6185^{m/n}$ của~\eqref{eq:kopt}. Bộ lọc 128~KiB sẽ đưa FP xuống 3,35\%, nhưng không cấp phát được vì khối heap liền lớn nhất chỉ 102--115~KB. Vì vậy 64~KiB là lựa chọn lớn nhất khả thi trên ESP32-C3 không có PSRAM.
 
 %=====================================================================
 \section{Nhiều lần chạy trên cùng một bộ dữ liệu}

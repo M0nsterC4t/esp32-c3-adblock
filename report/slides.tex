@@ -14,6 +14,8 @@
 \usepackage{amsmath}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 
 \usetheme{Madrid}
 \setbeamertemplate{navigation symbols}{}
@@ -26,6 +28,19 @@
 \newcommand{\usec}{~\textmu s}
 \newcommand{\bignum}[1]{{\Huge\bfseries\color{structure}#1}}
 
+% Một hàng minh họa truy vấn: y, tên miền, vị trí/style/giá trị bit 1, bit 2, kết quả
+\newcommand{\bitrow}[9]{%
+  \node[anchor=east, align=right, font=\small] at (4.3,#1) {#2};
+  \node[font=\large] at (5.0,#1) {$\cdots$};
+  \node[bc, #4] (c1) at (6.0,#1) {#5};
+  \node[above=0.3mm of c1, font=\scriptsize] {#3};
+  \node[font=\large] at (7.0,#1) {$\cdots$};
+  \node[bc, #7] (c2) at (8.0,#1) {#8};
+  \node[above=0.3mm of c2, font=\scriptsize] {#6};
+  \node[font=\large] at (9.0,#1) {$\cdots$};
+  \node[anchor=west, align=left, font=\small, text width=5.2cm] at (9.6,#1) {#9};
+}
+
 \title[AdBlock trên ESP32-C3]{Bộ chặn quảng cáo AdBlock trên ESP32-C3\\
   với lớp tiền lọc Bloom filter}
 \author[Đạo -- Đức -- Thư]{Bùi Quang Đạo \and Phạm Ngọc Đức \and Lê Anh Thư}
@@ -37,6 +52,12 @@
 %---------------------------------------------------------------------
 \begin{frame}
   \titlepage
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Nội dung}
+  \Large
+  \tableofcontents
 \end{frame}
 
 
@@ -66,25 +87,25 @@
 %---------------------------------------------------------------------
 \begin{frame}{So sánh với các giải pháp hiện có}
   \centering
-  \renewcommand{\arraystretch}{1.3}
+  \renewcommand{\arraystretch}{1.2}
   \small
-  \begin{tabular}{@{}l l l p{5.2cm}@{}}
+  \begin{tabular}{@{}l l l l@{}}
     \toprule
     Giải pháp & Giá & Công suất & Hạn chế \\
     \midrule
-    \rowcolor{structure!12}\textbf{AdBlock (ESP32-C3)} & \textbf{2--5 USD} & \textbf{$\approx$0,4 W} & $\le$250 nghìn tên miền, không regex \\
+    \rowcolor{structure!12}\textbf{AdBlock (ESP32-C3)} & \textbf{2--5 USD} & \textbf{$\approx$0,4 W} & $\le$250 nghìn tên miền \\
     ESP32\_AdBlocker & $\approx$8 USD & $\approx$0,4 W & cần PSRAM 4--8 MB \\
-    Pi-hole trên Pi Zero 2 W & 15 USD + thẻ SD & 0,6--2,5 W & phải bảo trì hệ điều hành \\
+    Pi-hole trên Pi Zero 2 W & 15 USD + thẻ SD & 0,6--2,5 W & bảo trì hệ điều hành \\
     Pi-hole trên Pi 4/5 & 35--60 USD & 2,6--6,2 W & đắt, tốn điện \\
-    NextDNS (đám mây) & miễn phí & 0 & lộ truy vấn; quá 300k truy vấn/tháng thì ngừng lọc \\
-    Tiện ích trình duyệt & miễn phí & 0 & chỉ bảo vệ trình duyệt đã cài \\
+    NextDNS (đám mây) & miễn phí & 0 & lộ truy vấn, $\le$300k/tháng \\
+    Tiện ích trình duyệt & miễn phí & 0 & chỉ bảo vệ trình duyệt \\
     \bottomrule
   \end{tabular}
 
-  \vspace{5mm}
-  \raggedright
+  \vspace{4mm}
+  \normalsize\raggedright
   \begin{itemize}
-    \item AdBlock: \textbf{rẻ nhất, ít điện nhất}, bảo vệ cả mạng, dữ liệu ở lại trong nhà
+    \item AdBlock: \textbf{rẻ nhất, ít điện nhất}, bảo vệ cả mạng
     \item Thách thức: \textbf{không có PSRAM}, RAM trống chỉ $\approx$125 KB
   \end{itemize}
 \end{frame}
@@ -125,25 +146,34 @@
 %---------------------------------------------------------------------
 \begin{frame}{Kiến trúc: các lớp tra cứu}
   \centering
-  \begin{tikzpicture}[node distance=22mm, every node/.style={font=\normalsize},
-      box/.style={draw, rounded corners, thick, minimum width=27mm, minimum height=12mm, align=center},
+  \begin{tikzpicture}[node distance=15mm, every node/.style={font=\normalsize},
+      box/.style={draw, rounded corners, thick, minimum width=25mm, minimum height=12mm, align=center},
+      res/.style={align=center, font=\small},
+      lbl/.style={above, font=\footnotesize},
       arr/.style={-{Latex[length=3mm]}, thick}]
-    \node[box] (c) {Cache\\256 ô};
-    \node[box, right=of c, fill=structure!15] (b) {\textbf{Bloom}\\64 KiB RAM};
+    \node[box] (cu) {Custom list\\$\le$200 mục};
+    \node[box, right=of cu] (c) {Cache\\256 ô};
+    \node[box, right=of c, fill=structure!15] (b) {\textbf{Bloom}\\64 KiB};
     \node[box, right=of b] (f) {Bảng băm\\trên flash};
-    \draw[arr] (c) -- node[above,font=\small]{trượt} (b);
-    \draw[arr] (b) -- node[above,font=\small]{có thể có} (f);
-    \node[below=14mm of b, text=ok, font=\bfseries] (neg) {không $\Rightarrow$ cho qua ($\approx$0,7\usec)};
-    \draw[arr, ok] (b) -- (neg);
-    \node[below=14mm of f, align=center] (fr) {đọc 1 lần\\($\approx$1 ms)};
-    \draw[arr] (f) -- (fr);
+    \draw[arr] (cu) -- node[lbl]{không có} (c);
+    \draw[arr] (c) -- node[lbl]{trượt} (b);
+    \draw[arr] (b) -- node[lbl]{có thể có} (f);
+    % kết quả của từng lớp
+    \node[res, below=9mm of cu, text=bad] (rcu) {\textbf{có $\Rightarrow$ chặn}};
+    \node[res, below=9mm of c] (rc) {\textbf{trúng} $\Rightarrow$ dùng\\kết quả đã lưu};
+    \node[res, below=9mm of b, text=ok] (rb) {\textbf{không $\Rightarrow$ cho qua}\\($\approx$0,7\usec)};
+    \node[res, below=9mm of f] (rf) {\textcolor{bad}{\textbf{có $\Rightarrow$ chặn}}\\\textcolor{ok}{không $\Rightarrow$ cho qua}};
+    \foreach \x in {cu,c,b,f} \draw[arr] (\x) -- (r\x);
+    % ghi kết quả flash vào cache
+    \draw[arr, dashed, gray] (f.north) -- ++(0,7mm) -| node[pos=0.25, above, font=\footnotesize, text=black]{lưu kết quả đọc flash ($\approx$1 ms) vào cache} (c.north);
   \end{tikzpicture}
 
-  \vspace{6mm}
+  \vspace{4mm}
+  \raggedright
   \begin{itemize}
-    \item Băm tên miền (40 bit) rồi tra lần lượt từ trái sang phải
-    \item Bloom loại nhanh phần lớn tên miền sạch, \textbf{không đọc flash}
-    \item Flash xác nhận kết quả $\Rightarrow$ chặn \textbf{chính xác tuyệt đối}
+    \item Mỗi hậu tố của tên miền được băm 40 bit rồi đi qua 4 lớp, dừng ở lớp đầu tiên có câu trả lời
+    \item Cache chỉ lưu kết quả \textbf{đã đọc flash}; câu trả lời ``không'' của Bloom đã đủ rẻ
+    \item Flash luôn xác nhận $\Rightarrow$ chặn \textbf{chính xác tuyệt đối}
   \end{itemize}
 \end{frame}
 
@@ -226,6 +256,29 @@
 \end{frame}
 
 %---------------------------------------------------------------------
+\begin{frame}{Công thức của Bloom filter}
+  \centering
+  {\small Giả định: vị trí bit phân bố đều; $n$ tên miền, mảng $m$ bit, $k$ hàm băm}
+  \vspace{1mm}
+
+  \renewcommand{\arraystretch}{1.55}
+  \begin{tabular}{@{}l c r@{}}
+    \toprule
+    Đại lượng & Công thức & $n$ = 148.351, $m = 2^{19}$, $k = 2$ \\
+    \midrule
+    Một bit vẫn bằng 0 & $(1-1/m)^{kn} \approx e^{-kn/m}$ & 56,8\% \\
+    Tỉ lệ bit bằng 1 & $p = 1 - e^{-kn/m}$ & \textbf{43,2\%} \\
+    Dương tính giả & $\text{FP} = p^{\,k} = (1 - e^{-kn/m})^{k}$ & \textbf{18,7\%} \\
+    $k$ tối ưu & $k_\text{opt} = (m/n)\ln 2$ \;(khi $p = 50\%$) & 2,45 $\Rightarrow$ $k = 2$ \\
+    FP nhỏ nhất & $\text{FP}_\text{min} = 2^{-k_\text{opt}} \approx 0{,}6185^{\,m/n}$ & 18,3\% \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2mm}
+  Đo thực tế: \textbf{43,19\%} bit bằng 1, FP \textbf{18,61\%} $\Rightarrow$ khớp công thức
+\end{frame}
+
+%---------------------------------------------------------------------
 \begin{frame}{Chọn tham số $m$ và $k$}
   \begin{columns}[T]
     \column{0.5\textwidth}
@@ -245,98 +298,158 @@
   \end{columns}
   \vspace{8mm}
   \begin{block}{Tỉ lệ dương tính giả lý thuyết}
-    \[ \text{FP} = \big(1 - e^{-kn/m}\big)^k = 18{,}7\% \;\Rightarrow\; \textbf{81\% lượt tránh được đọc flash} \]
+    \[ \text{FP} = \big(1 - e^{-kn/m}\big)^k = 18{,}7\% \;\Rightarrow\; \text{\textbf{81\% lượt tra tên miền sạch} không cần đọc flash} \]
   \end{block}
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Ví dụ: ba truy vấn}
+\begin{frame}{Ví dụ 1: thêm một tên miền vào Bloom}
+  Tên miền trong danh sách chặn: \code{securepubads.g.doubleclick.net}
+  \begin{enumerate}\setlength{\itemsep}{3pt}
+    \item Băm FNV-1a 40 bit: $h$ = \code{0xdb5d4c0988} (giá trị lưu trong \code{blocklist.bin})
+    \item Trộn $g = \mathrm{mix64}(h)$: $a$ = 32 bit thấp, $b$ = 32 bit cao (ép lẻ)
+    \item Hai vị trí ($k=2$): $h_1 = a \bmod 2^{19} = \mathbf{15.441}$, \quad $h_2 = (a+b) \bmod 2^{19} = \mathbf{494.430}$
+    \item Bật hai bit đó lên 1
+  \end{enumerate}
+  \vspace{2mm}
   \centering
-  \renewcommand{\arraystretch}{1.5}
-  \begin{tabular}{@{}l c c l@{}}
-    \toprule
-    Tên miền & Bit & Bloom & Kết quả \\
-    \midrule
-    \code{securepubads.g.doubleclick.net} & 1, 1 & có thể có & \textcolor{bad}{\textbf{flash: có, chặn}} \\
-    \code{github.com} & 0, 0 & \textcolor{ok}{\textbf{không}} & \textcolor{ok}{cho qua ngay} \\
-    \code{amazonaws.com} & 1, 1 & có thể có & flash: không, cho qua \\
-    \bottomrule
-  \end{tabular}
+  \begin{tikzpicture}[c/.style={draw, minimum width=11mm, minimum height=8mm},
+      arr/.style={-{Latex[length=2.5mm]}, thick}]
+    \foreach \i in {1,2,8} \node[c] (n\i) at (\i*1.1,0) {0};
+    \foreach \i in {3,5,7} \node[c, draw=none] (n\i) at (\i*1.1,0) {$\cdots$};
+    \foreach \i in {4,6} \node[c] (n\i) at (\i*1.1,0) {};
+    \node[c, fill=structure!30] at (4*1.1,0) {\textbf{1}};
+    \node[c, fill=structure!30] at (6*1.1,0) {\textbf{1}};
+    \foreach \i/\lab in {1/0, 2/1, 4/15.441, 6/494.430, 8/524.287}
+      \node[above=0.5mm of n\i, font=\footnotesize] {\lab};
+    \node[below=4mm of n5, font=\small] (hh) {$h_1$ \hspace{14mm} $h_2$};
+    \draw[arr] (hh.north west) ++(3mm,0) -- (n4.south);
+    \draw[arr] (hh.north east) ++(-3mm,0) -- (n6.south);
+  \end{tikzpicture}
 
-  \vspace{8mm}
-  \raggedright
-  \begin{itemize}
-    \item \code{amazonaws.com}: \textbf{dương tính giả}, chỉ tốn thêm 1 lần đọc flash
-    \item Kết quả chặn luôn đúng
-  \end{itemize}
+  \vspace{1mm}
+  {\small Lặp lại cho cả 148.351 tên miền $\Rightarrow$ 43\% số bit bằng 1}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Ví dụ 2: truy vấn ba trường hợp}
+  \centering
+  \begin{tikzpicture}[bc/.style={draw, thick, minimum width=9mm, minimum height=8mm, font=\bfseries},
+      one/.style={fill=structure!30}, zero/.style={fill=white, draw=ok, text=ok}]
+    % tiêu đề cột
+    \node[anchor=east, font=\small\bfseries] at (4.3,1.3) {Truy vấn};
+    \node[font=\small\bfseries] at (7.0,1.3) {2 bit trong mảng Bloom ($2^{19}$ bit)};
+    \node[anchor=west, font=\small\bfseries] at (9.6,1.3) {Kết quả};
+    \draw[gray!50] (0,0.95) -- (15.0,0.95);
+    % 1. có trong danh sách
+    \bitrow{0}{\textbf{1.} \code{securepubads.g.}\\\code{doubleclick.net}}
+      {15.441}{one}{1}{494.430}{one}{1}
+      {Bloom: có thể có $\to$ Flash: \textbf{có}\\ $\Rightarrow$ \textcolor{bad}{\textbf{CHẶN}}}
+    \draw[gray!30] (0,-0.8) -- (15.0,-0.8);
+    % 2. tên miền sạch
+    \bitrow{-1.6}{\textbf{2.} \code{github.com}}
+      {60.498}{zero}{0}{148.397}{zero}{0}
+      {Bloom: \textcolor{ok}{\textbf{không}} (có bit 0)\\ $\Rightarrow$ \textcolor{ok}{\textbf{CHO QUA}}, không đọc flash}
+    \draw[gray!30] (0,-2.4) -- (15.0,-2.4);
+    % 3. dương tính giả
+    \bitrow{-3.2}{\textbf{3.} \code{amazonaws.com}}
+      {147.067}{one}{1}{243.684}{one}{1}
+      {Bloom: có thể có $\to$ Flash: \textbf{không}\\ $\Rightarrow$ \textcolor{ok}{\textbf{CHO QUA}} (dương tính giả)}
+  \end{tikzpicture}
+
+  \vspace{3mm}
+  \raggedright\small
+  Cả ba tra trên \textbf{cùng một mảng} (43\% bit bằng 1). Chỉ trường hợp 2 tránh được đọc flash; trường hợp 3 tốn thêm 1 lần đọc ($\approx$1 ms) nhưng \textbf{kết quả vẫn đúng}.
 \end{frame}
 
 %=====================================================================
 \section{Chương trình và đánh giá}
 %---------------------------------------------------------------------
-\begin{frame}{Phương pháp đo trên thiết bị}
+\begin{frame}{Tạo các tập dữ liệu đo}
   \centering
-  \begin{tikzpicture}[node distance=30mm, every node/.style={font=\normalsize},
-      box/.style={draw, rounded corners, thick, minimum width=30mm, minimum height=11mm, align=center},
-      arr/.style={-{Latex[length=3mm]}, thick}]
-    \node[box] (pc) {Máy tính\\script Python};
-    \node[box, right=of pc, fill=structure!15] (esp) {ESP32-C3\\bản \code{c3\_bench}};
-    \draw[arr] ([yshift=2mm]pc.east) -- node[above,font=\small]{\code{/bench/run}} ([yshift=2mm]esp.west);
-    \draw[arr] ([yshift=-2mm]esp.west) -- node[below,font=\small]{\code{/bench.json}} ([yshift=-2mm]pc.east);
-  \end{tikzpicture}
+  \renewcommand{\arraystretch}{1.3}
+  \small
+  \begin{tabular}{@{}l l l@{}}
+    \toprule
+    Tập & Cách tạo & Dùng cho \\
+    \midrule
+    Danh sách chặn & StevenBlack + HaGeZi $\to$ \textbf{148.351} băm đã sắp xếp & Bloom, bảng flash \\
+    Băm \textbf{không} có & sinh ngẫu nhiên trên thiết bị, 20.000/lượt, seed 1--5 & FP, thông lượng \\
+    Băm \textbf{có} & 512 băm lấy ngẫu nhiên từ \code{blocklist.bin} & trường hợp bị chặn \\
+    \code{clean.txt} & 2.000 tên miền đầu Tranco, không bị chặn & DNS thật, sạch \\
+    \code{blocked.txt} & 2.000 tên miền lấy từ danh sách (seed 42) & DNS thật, bị chặn \\
+    Tranco top-1M & 992.597 băm tên miền thật & mô phỏng \\
+    \bottomrule
+  \end{tabular}
 
-  \vspace{4mm}
+  \vspace{3mm}
   \raggedright
-  \begin{itemize}
-    \item Bản \textbf{A} (không Bloom) và \textbf{B} (Bloom $k$ = 1, 2, 3, 4, 5, 10): chỉ khác lớp Bloom
-    \item Đo bằng \textbf{bộ đếm chu kỳ CPU} (6,25 ns), ngay trên thiết bị
-    \item Phép đo: 20.000 băm \textbf{không} có trong danh sách (FP, thông lượng); băm \textbf{có} trong danh sách; duyệt \textbf{toàn bộ} 148.351 băm (âm tính giả); truy vấn \textbf{DNS thật} qua WiFi
-    \item Mỗi cấu hình chạy \textbf{5 lần}, lấy trung vị; khoảng tin cậy 95\%
-  \end{itemize}
+  Cùng seed $\Rightarrow$ firmware \textbf{không Bloom (A)} và \textbf{có Bloom (B)} tra đúng cùng một tập băm, nên so sánh công bằng; mọi tập đều tạo lại được bằng script.
 \end{frame}
 
 %---------------------------------------------------------------------
-\begin{frame}{Mô phỏng trên máy tính}
-  \begin{columns}[c]
-    \column{0.5\textwidth}
-      \begin{itemize}
-        \item Python + numpy, cài lại \textbf{đúng thuật toán} của firmware: khớp \textbf{từng bit}
-        \item Tên miền sạch thật: \textbf{Tranco top-1M} ($\approx$1 triệu băm)
-        \item Quét các cấu hình thiết bị không chạy được:
-        \begin{itemize}
-          \item $k$ = 1--12
-          \item $m$ = 16--256 KiB
-          \item $n$ = 25--370 nghìn
-        \end{itemize}
-        \item 300.000 phép thử mỗi điểm
-      \end{itemize}
-    \column{0.5\textwidth}
-      \centering
-      \includegraphics[width=\textwidth]{figures/fp_vs_m.png}\\[1mm]
-      {\small FP giảm theo hàm mũ khi tăng $m$}
-  \end{columns}
+\begin{frame}{Phương pháp 1: đo trên thiết bị}
+  \centering
+  \begin{tikzpicture}[node distance=48mm, every node/.style={font=\normalsize},
+      box/.style={draw, rounded corners, thick, minimum width=34mm, minimum height=12mm, align=center},
+      arr/.style={-{Latex[length=3mm]}, thick}]
+    \node[box] (pc) {Máy tính\\\code{bench\_device.py}};
+    \node[box, right=of pc, fill=structure!15] (esp) {ESP32-C3\\bản \code{c3\_bench}};
+    \draw[arr] ([yshift=3mm]pc.east) -- node[above=1mm,font=\footnotesize]{\code{/bench/run?mode=..\&seed=..}} ([yshift=3mm]esp.west);
+    \draw[arr] ([yshift=-3mm]esp.west) -- node[below=1mm,font=\footnotesize]{kết quả JSON} ([yshift=-3mm]pc.east);
+  \end{tikzpicture}
+
+  \vspace{3mm}
+  \raggedright
+  \begin{enumerate}\setlength{\itemsep}{3pt}
+    \item Nạp bản \textbf{A} (không Bloom) hoặc \textbf{B} (Bloom, ép $k$ = 1, 2, 3, 4, 5, 10)
+    \item Thiết bị tự tra 20.000 băm qua Bloom + flash (không cache, không mạng); mỗi lượt đo bằng \textbf{bộ đếm chu kỳ CPU} (6,25 ns), đếm số lần đọc flash và FP
+    \item Duyệt \textbf{toàn bộ} 148.351 băm $\Rightarrow$ kiểm tra âm tính giả; gửi \code{clean.txt}, \code{blocked.txt} qua \textbf{DNS thật}
+    \item Mỗi cấu hình \textbf{5 lần}; đo lặp lại A, B ở cuối để phát hiện trôi; lấy trung vị, khoảng tin cậy 95\%
+  \end{enumerate}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Phương pháp 2: mô phỏng trên máy tính}
+  \begin{enumerate}\setlength{\itemsep}{4pt}
+    \item Python + numpy cài lại \textbf{đúng thuật toán} của firmware (FNV-1a, mix64, băm kép), dựng Bloom từ cùng \code{blocklist.bin} $\Rightarrow$ mảng bit \textbf{khớp từng bit} với thiết bị (43,19\% bit 1)
+    \item Đếm FP trên băm ngẫu nhiên và trên \textbf{Tranco top-1M} (tên miền thật)
+    \item Quét cả những cấu hình thiết bị \textbf{không chạy được}:
+    \begin{itemize}
+      \item số hàm băm $k$ = 1--12 \hfill (với $m$ = 64 KiB)
+      \item kích thước bộ lọc $m$ = 4--256 KiB \hfill (với $k$ tự chọn)
+      \item số tên miền $n$ = 25--370 nghìn \hfill (với $m$ = 64 KiB)
+    \end{itemize}
+    \item 300.000 phép thử mỗi điểm; so với \textbf{công thức lý thuyết} và với \textbf{số đo thiết bị}
+  \end{enumerate}
 \end{frame}
 
 %---------------------------------------------------------------------
 \begin{frame}{Kết quả: có và không có Bloom}
   \centering
-  \begin{columns}[T]
-    \column{0.33\textwidth}\centering
-      \bignum{$\times$5,3}\\[2mm]
-      thông lượng tra\\tên miền sạch\\(989 $\to$ 5.270 lần/s)
-    \column{0.33\textwidth}\centering
-      \bignum{$-$97\%}\\[2mm]
-      thời gian tra trung vị\\(1.178 $\to$ 37\usec)
-    \column{0.33\textwidth}\centering
-      \bignum{$-$83\%}\\[2mm]
-      số lần đọc flash
-  \end{columns}
+  {\small \textbf{A} = không Bloom, \textbf{B} = có Bloom ($k=2$); trung vị 5 lượt}
+  \vspace{1mm}
 
-  \vspace{10mm}
-  \begin{itemize}
-    \item Tên miền bị chặn: \textbf{không đổi} (vẫn đọc flash để xác nhận)
-    \item Đánh đổi: \textbf{64 KiB RAM}, dựng lại 388 ms mỗi lần cập nhật
-  \end{itemize}
+  \renewcommand{\arraystretch}{1.15}
+  \small
+  \begin{tabular}{@{}l l r r r@{}}
+    \toprule
+    & & \textbf{A} & \textbf{B} & Thay đổi \\
+    \midrule
+    \textit{Sạch} & Thông lượng tra & 989 lần/s & 5.270 lần/s & \textcolor{ok}{\textbf{$\times$5,3}} \\
+    & Lượt phải đọc flash & 100\% & 18,5\% & \textcolor{ok}{\textbf{$-$81,5 điểm}} \\
+    & Thời gian tra (DNS thật) & 1.178\usec & 36,8\usec & \textcolor{ok}{\textbf{$-$97\%}} \\
+    \midrule
+    \textit{Bị chặn} & Thông lượng tra & 1.016 lần/s & 1.015 lần/s & không đổi \\
+    \midrule
+    \textit{Chi phí} & Heap trống & 125,6 KB & 55,6 KB & \textcolor{bad}{$-$70 KB} \\
+    & Dựng Bloom khi cập nhật & --- & 388 ms & \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{2mm}
+  \raggedright
+  Bloom trả lời ``không'' trong $\approx$0,7\usec{} thay vì đọc flash $\approx$1 ms; tên miền bị chặn vẫn phải đọc flash để xác nhận.
 \end{frame}
 
 
@@ -346,13 +459,22 @@
     \column{0.6\textwidth}
       \includegraphics[width=\textwidth]{figures/fp_vs_k.png}
     \column{0.4\textwidth}
+      {\small Đường: công thức Bloom\\ $\text{FP} = (1-e^{-kn/m})^k$\\ Điểm: mô phỏng và thiết bị}
       \begin{itemize}
-        \item Thiết bị khớp lý thuyết ở \textbf{mọi} $k$
+        \item Cả \textbf{6 giá trị} $k$ đo trên thiết bị đều lệch lý thuyết $<$ 0,4 điểm \%
         \item $k = 2$: FP \textbf{18,61\%}\\(lý thuyết 18,68\%)
-        \item $k \ge 4$ kém rõ rệt
+        \item Hình chữ U: $k$ nhỏ thì ít bit kiểm tra, $k$ lớn thì mảng đầy bit 1
         \item Âm tính giả: \textbf{0}
       \end{itemize}
   \end{columns}
+\end{frame}
+
+%---------------------------------------------------------------------
+\begin{frame}{Mô phỏng: dương tính giả theo kích thước bộ lọc $m$}
+  \centering
+  \includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{figures/fp_vs_m.png}
+
+  {\small $n$ = 148.351. Gấp đôi $m$ thì FP giảm mạnh, nhưng 128 KiB \textbf{không cấp phát được} (khối heap liền lớn nhất $\le$ 112 KiB).}
 \end{frame}
 
 %---------------------------------------------------------------------

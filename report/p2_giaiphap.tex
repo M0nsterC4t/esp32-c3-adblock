@@ -199,7 +199,7 @@ Bộ lọc được khoá theo \emph{băm 40 bit đã lưu} chứ không theo x�
 \label{sec:thamso}
 
 \begin{itemize}
-  \item \textbf{Kích thước $m$:} lũy thừa của 2 lớn nhất mà một khối heap liền còn chứa được. Khối liền lớn nhất đo được là 106--115~KB, nhỏ hơn 131.072 byte của bộ lọc 128~KiB, nên chọn $m = 2^{19}$ bit = 64~KiB. Sau khi cấp phát vẫn còn khoảng 55~KB heap cho WiFi và máy chủ web.
+  \item \textbf{Kích thước $m$:} lũy thừa của 2 lớn nhất mà một khối heap liền còn chứa được. Khối liền lớn nhất đo được là 102--115~KB, nhỏ hơn 131.072 byte của bộ lọc 128~KiB, nên chọn $m = 2^{19}$ bit = 64~KiB. Sau khi cấp phát vẫn còn khoảng 55~KB heap cho WiFi và máy chủ web.
   \item \textbf{Số hàm băm $k$:} tính lúc chạy theo~\eqref{eq:kopt}, $k = \operatorname{round}\big((m/n)\ln 2\big)$, kẹp vào $[1, 8]$. Có thể ép $k$ cố định khi biên dịch bằng \code{-DBLOOM\_K=<k>}, chỉ để thực nghiệm.
 \end{itemize}
 
